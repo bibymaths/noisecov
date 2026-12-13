@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from scipy import optimize
 from scipy.sparse.linalg import svds
 
-from ._validation import require_dense_budget, validate_X_sd
+from ._validation import as_dense_2d, require_dense_budget, validate_X_sd
 from .correlation import covariance_to_correlation
 from .preprocessing import prepare_design_matrix
 
@@ -284,6 +284,40 @@ class HeteroscedasticFactorAnalysis:
     def correlation_(self) -> FloatArray:
         """Dense latent correlation, allocated on request."""
         return covariance_to_correlation(self.covariance_)
+
+    def score(
+        self,
+        X: ArrayLike,
+        sd: ArrayLike,
+        *,
+        covariates: ArrayLike | None = None,
+    ) -> float:
+        """Return the mean log likelihood of observations under the fitted model.
+
+        The fitted mean-model coefficients are used unchanged, so this is a true
+        held-out score for observations that were not used in fitting. (The dense
+        model's ``score`` instead re-estimates the coefficients on the scored data.)
+        """
+        if not hasattr(self, "loadings_"):
+            raise RuntimeError("fit must be called before score.")
+        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        sd_array = as_dense_2d(sd, name="sd", max_bytes=self.max_dense_bytes)
+        if X_array.shape != sd_array.shape or X_array.shape[1] != self.n_features_in_:
+            raise ValueError("X and sd must match the fitted model's feature count.")
+        if np.any(sd_array < 0):
+            raise ValueError("sd must be non-negative.")
+        design = prepare_design_matrix(
+            covariates,
+            n_observations=X_array.shape[0],
+            fit_intercept=self.fit_intercept,
+        )
+        if design.shape[1] != self.coefficients_.shape[0]:
+            raise ValueError("covariates do not match the fitted mean model.")
+        fitted = design @ self.coefficients_ if design.shape[1] else np.zeros_like(X_array)
+        _, _, negative_log_likelihood = self._e_step(
+            X_array - fitted, sd_array, self.loadings_, self.noise_variance_
+        )
+        return -negative_log_likelihood / X_array.shape[0]
 
     def transform(
         self,
