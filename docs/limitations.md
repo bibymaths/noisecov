@@ -19,6 +19,9 @@
 - The Gaussian latent distribution is a working model. Heavy tails, mixtures, and nonlinear
   structure can change the estimand and inference.
 - Factor loadings are rotationally non-identifiable.
+- The factor model needs fewer factors than both features and observations.
+- Error bars much larger than the spread of the data leave the latent covariance
+  unidentified; estimates then sit at their lower bound.
 
 Calibration should be checked with replicates, controls, posterior predictive diagnostics, or
 domain-specific uncertainty validation whenever possible.

@@ -147,7 +147,11 @@ def from_anndata(
         covariance = model.covariance_
     else:
         raise ValueError("method must be one of {'naive', 'corrected', 'mle', 'factor'}.")
-    correlation = covariance_to_correlation(covariance) if covariance is not None else None
+    # Features without positive latent variance get NaN correlations instead of
+    # failing the whole analysis.
+    correlation = (
+        covariance_to_correlation(covariance, invalid="nan") if covariance is not None else None
+    )
     result = AnnDataCovarianceResult(
         covariance=covariance,
         correlation=correlation,

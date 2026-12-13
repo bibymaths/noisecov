@@ -10,6 +10,8 @@ from scipy import sparse
 
 FloatArray = NDArray[np.float64]
 FLOAT64 = np.dtype("float64")
+# Larger standard deviations overflow float64 once squared and summed.
+MAX_SD = 1e150
 
 
 def dense_nbytes(shape: tuple[int, ...], dtype: np.dtype[Any] = FLOAT64) -> int:
@@ -76,6 +78,8 @@ def validate_X_sd(
         raise ValueError("At least one feature is required.")
     if np.any(sd_array < 0):
         raise ValueError("sd must be non-negative.")
+    if np.any(sd_array > MAX_SD):
+        raise ValueError(f"sd values above {MAX_SD:g} are too large to square.")
     return X_array, sd_array
 
 

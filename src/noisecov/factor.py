@@ -105,6 +105,8 @@ class HeteroscedasticFactorAnalysis:
             else np.empty((0, X.shape[1]))
         )
         residuals = X - design @ coefficients if design.shape[1] else X.copy()
+        if np.abs(residuals).max() <= 1e-12 * max(1.0, float(np.abs(X).max())):
+            raise ValueError("X has no variation left after removing the mean model.")
         scaled = residuals / np.sqrt(max(X.shape[0] - 1, 1))
         # Truncated SVD avoids ever forming G x G during initialization.
         _, singular_values, right_vectors = svds(
@@ -138,8 +140,10 @@ class HeteroscedasticFactorAnalysis:
         """Fit the factor model to cells-by-features measurements and errors."""
         X_array, sd_array = validate_X_sd(X, sd, max_bytes=self.max_dense_bytes)
         n_observations, n_features = X_array.shape
-        if self.n_factors >= n_features:
-            raise ValueError("n_factors must be smaller than n_features.")
+        if self.n_factors >= min(n_features, n_observations):
+            raise ValueError(
+                "n_factors must be smaller than n_features and the number of observations."
+            )
         require_dense_budget(
             (n_observations, self.n_factors, self.n_factors),
             max_bytes=self.max_dense_bytes,
@@ -208,9 +212,16 @@ class HeteroscedasticFactorAnalysis:
                     value: float,
                     measurement: FloatArray = measurement_variance,
                     expected: FloatArray = expected_residual_square,
+                    reference: float = float(noise_variance[feature]),
                 ) -> float:
+                    # Measured relative to the current value: the absolute objective
+                    # loses all dependence on ``value`` to rounding when sd is huge.
                     total = value + measurement
-                    return float(0.5 * np.sum(np.log(total) + expected / total))
+                    base = reference + measurement
+                    change = value - reference
+                    return float(
+                        0.5 * np.sum(np.log1p(change / base) - expected * change / (base * total))
+                    )
 
                 upper = max(
                     float(np.var(centered[:, feature]) * 10.0),
