@@ -37,3 +37,4 @@ features = [
 
 [project.markdown_extensions]
 pymdownx.arithmatex.generic = true
+admonition = {}

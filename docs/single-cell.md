@@ -48,6 +48,18 @@ exactly, so nothing below is due to approximate inference. Medians over 50 seeds
 ([raw output](https://github.com/bibymaths/noisecov/blob/main/results/posterior_summaries.json)):
 
 <!-- BEGIN posterior -->
+
+| Input and estimator | Rel. Frobenius | Correlation RMSE | trace / true trace |
+| --- | ---: | ---: | ---: |
+| `x`, naive | 0.371 | 0.162 | 1.557 |
+| `x`, corrected (intended use) | 0.081 | 0.039 | 1.006 |
+| `x`, ML (intended use) | 0.071 | 0.033 | 1.005 |
+| posterior mean, naive | 0.144 | 0.099 | 0.787 |
+| posterior mean, corrected (**misuse**) | 0.243 | 0.219 | 0.621 |
+| posterior mean, ML (**misuse**) | 0.215 | 0.199 | 0.664 |
+| posterior mean, naive + mean posterior variance | 0.058 | 0.037 | 1.003 |
+| posterior mean, naive + mean posterior covariance | 0.041 | 0.016 | 1.003 |
+
 <!-- END posterior -->
 
 A trace ratio below 1 means latent variance has been lost.

@@ -85,21 +85,37 @@ Raw UMI counts do not usually satisfy this Gaussian observation model. `noisecov
 meaningful measurement means and standard deviations on the analyzed scale; it does not infer
 those uncertainties from counts.
 
-## Ground-truth demonstration
+## Simulation results
 
-The committed reproducible experiment uses 1,500 cells, 10 features, block covariance, and
-strong gene-by-cell heteroscedastic errors. Lower is better:
+Simulated data with known truth: 1,500 cells, 10 features, block covariance and strongly
+heteroscedastic Gaussian errors whose standard deviations are given to the estimators.
+Median over 100 seeds; lower is better. These are results under the model's own assumptions,
+not evidence about real data.
 
-| Estimator | Relative Frobenius error | Correlation RMSE |
-|---|---:|---:|
-| Naive | 0.441 | 0.174 |
-| Corrected | 0.099 | 0.047 |
-| Heteroscedastic MLE | 0.080 | 0.035 |
-| Rank-2 factor model | 0.083 | 0.030 |
+<!-- BEGIN headline -->
 
-Both iterative models converged. Reproduce with
-`uv run python examples/ground_truth_demo.py`; machine-readable results and the comparison
-figure are in [`results/`](results/ground_truth_metrics.json).
+| Estimator | Rel. Frobenius, median [IQR] | mean ± sd | Correlation RMSE, median [IQR] | mean ± sd | Converged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Naive | 0.362 [0.312, 0.422] | 0.370 ± 0.083 | 0.161 [0.147, 0.176] | 0.161 ± 0.020 | n/a |
+| Corrected | 0.082 [0.073, 0.093] | 0.084 ± 0.015 | 0.040 [0.035, 0.046] | 0.041 ± 0.009 | n/a |
+| ML | 0.072 [0.065, 0.085] | 0.074 ± 0.015 | 0.033 [0.028, 0.037] | 0.033 ± 0.007 | 100% |
+| Factor (rank 2) | 0.071 [0.061, 0.079] | 0.072 ± 0.016 | 0.029 [0.024, 0.033] | 0.030 ± 0.008 | 100% |
+
+<!-- END headline -->
+
+Reproduce with `uv run python benchmarks/multi_seed.py`
+([raw output](results/multi_seed_metrics.json)). The iterative fits use the same stopping
+tolerances as the single-seed example. Tightening them changes the factor model's error; see
+[simulations](docs/simulations.md), which also covers the cases where noise-aware estimation
+loses, including a misspecified `sd`.
+
+`examples/ground_truth_demo.py` draws one of these datasets (seed 2026) with a figure. It is
+an illustration only:
+
+```bash
+git clone https://github.com/bibymaths/noisecov && cd noisecov
+uv run --extra examples python examples/ground_truth_demo.py
+```
 
 [Documentation](https://bibymaths.github.io/noisecov) ·
 [Repository](https://github.com/bibymaths/noisecov) ·
