@@ -55,6 +55,12 @@ both are regularization choices rather than new biological information.
 
 ## AnnData
 
+> **Warning:** do not pass posterior means and SDs (from scVI or any Bayesian model) as the
+> measurement and error layers. The corrected, maximum likelihood and factor estimators are
+> only valid for noisy measurements with known, independent noise. Posterior means are already
+> shrunk, so subtracting posterior variance can be worse than no correction. See
+> [why](docs/single-cell.md#why-posterior-summaries-fail).
+
 ```python
 result = nc.from_anndata(
     adata,

@@ -4,7 +4,9 @@
   `X`.
 - Standard deviations alone cannot identify correlated measurement errors.
 - Raw UMI counts are discrete; Gaussian errors are commonly inappropriate without a defensible
-  transformation or upstream posterior quantity.
+  transformation.
+- Posterior means and SDs from a Bayesian model are not measurements with independent noise.
+  See [why posterior summaries fail](single-cell.md#why-posterior-summaries-fail).
 - Covariance depends on normalization, transformation, filtering, and feature selection.
 - Pooling cell populations produces covariance driven partly by population composition.
 - Batch, donor, condition, cell type, library size, and other covariates can induce apparent

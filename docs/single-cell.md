@@ -1,5 +1,15 @@
 # Single-cell and AnnData
 
+!!! warning "Do not pass posterior means and SDs as measurements and errors"
+
+    The corrected, maximum likelihood and factor estimators are only valid for noisy
+    measurements with known, independent noise: `x = truth + noise`. A posterior mean from
+    scVI or any other Bayesian model is not such a measurement. It is already shrunk toward
+    the prior, so subtracting the posterior variance removes that variance twice, and the
+    result can be **worse than no correction at all**.
+
+    See [the demonstration below](#why-posterior-summaries-fail).
+
 AnnData follows cells × genes, which matches the public API.
 
 ```python
@@ -20,24 +30,49 @@ Sparse input layers are accepted, but the selected measurement/error blocks are 
 The package estimates memory before dense covariance allocation. Select highly variable or
 otherwise hypothesis-relevant genes before dense estimation.
 
+## Why posterior summaries fail
+
+The law of total variance gives
+
+$$
+\operatorname{Var}(z) = \operatorname{Var}\big(\mathbb E[z\mid x]\big)
++ \mathbb E\big[\operatorname{Var}(z\mid x)\big].
+$$
+
+The covariance of posterior means is already *smaller* than the latent covariance, by the
+average posterior covariance. Noise subtraction assumes the opposite.
+
+[`benchmarks/posterior_summaries.py`](https://github.com/bibymaths/noisecov/blob/main/benchmarks/posterior_summaries.py)
+simulates Gaussian data with known truth (1,500 cells, 10 features) and computes the posterior
+exactly, so nothing below is due to approximate inference. Medians over 50 seeds
+([raw output](https://github.com/bibymaths/noisecov/blob/main/results/posterior_summaries.json)):
+
+<!-- BEGIN posterior -->
+<!-- END posterior -->
+
+A trace ratio below 1 means latent variance has been lost.
+
+The last two rows are not a recommended method. They work here because the posterior was
+computed with the true mean and covariance as its prior, which a real analysis does not have.
+The last row also needs the full posterior covariance between features, which per-feature
+standard deviations discard.
+
 ## What scVI does and does not provide
 
-scvi-tools models raw counts with count-based likelihoods and can return posterior or posterior
-predictive samples. Those are not automatically Gaussian measurement errors for expression.
-If a scientifically chosen posterior quantity has samples `s[m, c, g]`, one may calculate an
-approximate mean and standard deviation across posterior draws and use them here:
+scvi-tools models raw counts with count-based likelihoods and can return posterior or
+posterior predictive samples. Those are not Gaussian measurement errors for expression.
 
-```python
-measurement_mean = posterior_samples.mean(axis=0)
-measurement_sd = posterior_samples.std(axis=0, ddof=1)
-```
+A covariance estimated from posterior draws is also:
 
-Equivalently, `posterior_samples_to_gaussian(posterior_samples)` performs this validated
-summary for a `(draws, cells, genes)` array. An upstream scvi-tools call can request multiple
-normalized-expression samples with `n_samples > 1` and `return_mean=False`; verify the returned
-axis order for the installed scvi-tools version before passing the array.
+- **model-dependent:** the decoder and the low-dimensional latent space impose structure on
+  which features can covary; and
+- **possibly too small:** scVI uses variational inference, which "generally underestimates the
+  variance of the posterior density"
+  ([Blei, Kucukelbir and McAuliffe, 2017](https://doi.org/10.1080/01621459.2017.1285773)).
+  This package has not measured the size of that effect for scVI.
 
-That approximation targets uncertainty in that posterior quantity, not raw count sampling
-noise, and it discards posterior error correlations. Document the chosen quantity, scale, and
-conditioning. `scvi-tools` therefore remains an optional integration, not a covariance engine
+`posterior_samples_to_gaussian(samples, acknowledge_shrinkage=True)` still summarizes a
+`(draws, cells, genes)` array into per-entry means and standard deviations, for description or
+plotting. It refuses to run without the acknowledgement. Do not feed its output to the
+noise-aware estimators. `scvi-tools` remains an optional integration, not a covariance engine
 or core dependency.
