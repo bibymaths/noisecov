@@ -9,6 +9,7 @@ for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_variable] = "1"
 
 import json
+import multiprocessing
 import platform
 import subprocess
 from collections.abc import Callable, Iterable
@@ -106,8 +107,13 @@ def summarize(runs: list[dict[str, dict[str, Any]]]) -> dict[str, dict[str, Any]
 
 
 def parallel_map(function: Callable[[Any], Any], jobs: Iterable[Any], workers: int) -> list[Any]:
-    """Map in worker processes, preserving job order."""
-    with ProcessPoolExecutor(max_workers=workers) as pool:
+    """Map in worker processes, preserving job order.
+
+    Workers are spawned, not forked, so each one loads BLAS after the thread
+    limit above is already in its environment.
+    """
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
         return list(pool.map(function, jobs))
 
 

@@ -51,11 +51,12 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "results/multi_seed_metrics.json")
     arguments = parser.parse_args()
     seeds = list(range(arguments.seeds))
+    produced_by = environment()  # recorded before the run starts
     runs = parallel_map(run_seed, seeds, arguments.workers)
     write_json(
         arguments.output,
         {
-            "environment": environment(),
+            "environment": produced_by,
             "data": DATA,
             "factor_ranks": FACTOR_RANKS,
             "settings": {"demo": DEMO_SETTINGS, "tight": TIGHT_SETTINGS},

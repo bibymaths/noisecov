@@ -99,6 +99,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "results/sweep_metrics.json")
     arguments = parser.parse_args()
     seeds = list(range(arguments.seeds))
+    produced_by = environment()  # recorded before the run starts
     grid = conditions()
     runs = parallel_map(run_job, [(c, s) for c in grid for s in seeds], arguments.workers)
     records = []
@@ -115,7 +116,7 @@ def main() -> None:
     write_json(
         arguments.output,
         {
-            "environment": environment(),
+            "environment": produced_by,
             "settings": SETTINGS,
             "rms_sd_heteroscedasticity": RMS_SD,
             "seeds": seeds,

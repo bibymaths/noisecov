@@ -82,6 +82,8 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "notebooks/*.ipynb" = ["E501"]
+# BLAS thread limits must be set before NumPy is imported.
+"benchmarks/_experiment.py" = ["E402"]
 
 [tool.pytest.ini_options]
 addopts = "--cov=noisecov --cov-report=term-missing --cov-fail-under=90"
