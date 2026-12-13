@@ -14,13 +14,16 @@ from .metrics import (
 )
 from .preprocessing import ResidualizationResult, residualize
 from .simulation import SimulationResult, make_covariance, simulate_measurement_error
+from .uncertainty import BootstrapResult, bootstrap_covariance
 
 __all__ = [
     "AnnDataCovarianceResult",
+    "BootstrapResult",
     "HeteroscedasticFactorAnalysis",
     "HeteroscedasticGaussianCovariance",
     "ResidualizationResult",
     "SimulationResult",
+    "bootstrap_covariance",
     "corrected_covariance",
     "correlation_rmse",
     "covariance_to_correlation",

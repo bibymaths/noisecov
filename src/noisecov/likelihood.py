@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -296,6 +297,98 @@ class HeteroscedasticGaussianCovariance:
         self.n_iter_ = int(result.nit)
         self.optimization_result_: optimize.OptimizeResult = result
         return self
+
+    def covariance_standard_errors(
+        self,
+        X: ArrayLike,
+        sd: ArrayLike | None = None,
+        *,
+        error_cov: ArrayLike | None = None,
+        covariates: ArrayLike | None = None,
+    ) -> FloatArray:
+        """Standard errors of ``covariance_`` from the observed information.
+
+        Pass the data used in :meth:`fit`. The information is computed for the free
+        entries of ``Sigma`` with the mean-model coefficients profiled out.
+
+        The values are large-sample approximations that treat ``sd`` as known. When the
+        estimate lies at or near the boundary of the positive-definite cone they do not
+        apply; a ``RuntimeWarning`` is issued and NaN is returned.
+        """
+        if not hasattr(self, "covariance_"):
+            raise RuntimeError("fit must be called before covariance_standard_errors.")
+        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        n_observations, n_features = X_array.shape
+        if n_features != self.n_features_in_:
+            raise ValueError("X has a different feature count from the fitted model.")
+        diagonal_errors, full_errors = measurement_variances(
+            X_array, sd, error_cov, max_bytes=self.max_dense_bytes
+        )
+        require_dense_budget(
+            (max(n_observations, n_features**2), n_features, n_features),
+            max_bytes=self.max_dense_bytes,
+            purpose="computing observed information",
+            arrays=4,
+        )
+        design = prepare_design_matrix(
+            covariates, n_observations=n_observations, fit_intercept=self.fit_intercept
+        )
+        unavailable = np.full((n_features, n_features), np.nan)
+        smallest = np.linalg.eigvalsh(self.covariance_)[0]
+        floor = max(10 * self.min_variance, 1e-4 * np.trace(self.covariance_) / n_features)
+        if smallest <= floor:
+            warnings.warn(
+                "The estimate is at the boundary of the positive-definite cone; "
+                "observed-information standard errors do not apply.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return unavailable
+
+        whiteners, _ = self._inverse_cholesky(
+            self.covariance_, diagonal_errors, full_errors, n_observations
+        )
+        coefficients = self._profile_coefficients(X_array, design, whiteners)
+        fitted = design @ coefficients if design.shape[1] else np.zeros_like(X_array)
+        precisions = np.einsum("cki,ckj->cij", whiteners, whiteners, optimize=True)
+        scores = np.einsum("cij,cj->ci", precisions, X_array - fitted, optimize=True)
+
+        # Hessian for the G*G entries of Sigma: sum_c (u u' - P/2)_il P_jk.
+        flat = precisions.reshape(n_observations, -1)
+        middle = np.einsum("ci,cl->cil", scores, scores) - precisions / 2
+        hessian = (middle.reshape(n_observations, -1).T @ flat).reshape((n_features,) * 4)
+        hessian = hessian.transpose(0, 2, 3, 1).reshape(n_features**2, n_features**2)
+
+        rows, cols = np.tril_indices(n_features)
+        duplication = np.zeros((n_features**2, rows.size))
+        free = np.arange(rows.size)
+        duplication[rows * n_features + cols, free] = 1.0
+        duplication[cols * n_features + rows, free] = 1.0
+        information = duplication.T @ hessian @ duplication
+
+        if design.shape[1]:
+            cross = np.einsum("ck,cim,cj->ijmk", design, precisions, scores, optimize=True)
+            cross = duplication.T @ cross.reshape(n_features**2, -1)
+            mean_block = np.einsum(
+                "cim,ck,cl->ikml", precisions, design, design, optimize=True
+            ).reshape(cross.shape[1], cross.shape[1])
+            information -= cross @ linalg.solve(mean_block, cross.T, assume_a="pos")
+
+        information = (information + information.T) / 2
+        try:
+            factor = linalg.cho_factor(information, lower=True)
+        except linalg.LinAlgError:
+            warnings.warn(
+                "The observed information is not positive definite (boundary or "
+                "non-converged fit); standard errors do not apply.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return unavailable
+        variance = np.diag(linalg.cho_solve(factor, np.eye(rows.size)))
+        result = np.empty((n_features, n_features))
+        result[rows, cols] = result[cols, rows] = np.sqrt(variance)
+        return result
 
     def score(
         self,
