@@ -16,11 +16,11 @@ sim = simulate_measurement_error(
 Available covariance families are block, low-rank, sparse, and diagonal. Noise can vary by
 gene, cell, both, or independently for each cell-feature pair.
 
-Validation reports relative Frobenius error, spectral error, correlation RMSE, principal
-subspace angle, and likelihood. Recovery tests use tolerances rather than exact equality.
+The package provides relative Frobenius error, spectral error, correlation RMSE and principal
+subspace angle as metrics; the experiments below report relative Frobenius error and
+correlation RMSE. Recovery tests use tolerances rather than exact equality.
 
-Recovery tests in the test suite check single seeded datasets. The experiments below repeat
-over seeds. All tables are generated from the committed JSON by `benchmarks/render_docs.py`.
+Recovery tests in the test suite use one or a few seeds. The experiments below use many more. All tables are generated from the committed JSON by `benchmarks/render_docs.py`.
 Run each script from a clone of the repository.
 
 ## Repeated-seed experiment
@@ -28,6 +28,9 @@ Run each script from a clone of the repository.
 1,500 cells, 10 features, block covariance, `gene_cell` noise with `noise_scale=0.9`, seeds
 0 to 99. Script: [`benchmarks/multi_seed.py`](https://github.com/bibymaths/noisecov/blob/main/benchmarks/multi_seed.py); raw output:
 [`multi_seed_metrics.json`](https://github.com/bibymaths/noisecov/blob/main/results/multi_seed_metrics.json).
+
+The block covariance with 10 features has two blocks, so the factor model's rank of 2 is the
+true rank. That favours it; see the sweep below for what happens when the rank is wrong.
 
 <!-- BEGIN headline -->
 
@@ -56,9 +59,8 @@ error, median [IQR]):
 The factor model's error moves with the tolerance, so small differences between the maximum
 likelihood and factor rows depend on the stopping rule.
 
-`examples/ground_truth_demo.py` is the single-seed illustration (seed 2026). That draw has a
-naive error above the upper quartile of the 100 seeds, so it flatters the noise-aware
-estimators relative to a typical draw.
+`examples/ground_truth_demo.py` is the single-seed illustration (seed 2026). It is a harder
+draw than typical: all four estimators have a larger error on it than their 100-seed median.
 
 ## Scaling and robustness sweep
 
@@ -90,6 +92,9 @@ with `noise_scale=0.9` and the estimators receive the true `sd`. ML and factor f
 - **No heteroscedasticity (h = 0):** ML and corrected give essentially the same error, as
   expected when every cell has the same `D`.
 
+In the share-of-seeds tables, estimators that tie are all counted, so a row can exceed 100%.
+At G = 10, rank G/5 is rank 2: the two factor columns are the same fit.
+
 ### Features (C = 1500)
 
 <!-- BEGIN sweep-features -->
@@ -116,19 +121,19 @@ Share of seeds where each estimator had the lowest Frobenius error:
 
 | Features G (C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 10 | 0% | 0% | 43% | 57% | 0% |
+| 10 | 0% | 0% | 43% | 57% | 57% |
 | 25 | 0% | 0% | 0% | 0% | 100% |
 | 50 | 0% | 0% | 0% | 0% | 100% |
 | 100 | 0% | 0% | 0% | 0% | 100% |
 
 Diagnostics:
 
-| Features G (C = 1500) | sd p90/p10 | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 10 | 3.1 | 0% | 100% | 100% | 100% |
-| 25 | 3.2 | 3% | 100% | 100% | 100% |
-| 50 | 3.3 | 50% | 100% | 100% | 100% |
-| 100 | 3.3 | 100% | 100% | 100% | 100% |
+| Features G (C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 25 | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| 50 | 3.3 | 0.66 | 50% | 100% | 100% | 100% |
+| 100 | 3.3 | 0.67 | 100% | 100% | 100% | 100% |
 
 <!-- END sweep-features -->
 
@@ -165,19 +170,21 @@ Share of seeds where each estimator had the lowest Frobenius error:
 
 Diagnostics:
 
-| Cells C (G = 25) | sd p90/p10 | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 200 | 3.3 | 100% | 100% | 100% | 100% |
-| 500 | 3.2 | 67% | 100% | 100% | 100% |
-| 1500 | 3.2 | 3% | 100% | 100% | 100% |
-| 5000 | 3.2 | 0% | 100% | 100% | 100% |
+| Cells C (G = 25) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 200 | 3.3 | 0.67 | 100% | 100% | 100% | 100% |
+| 500 | 3.2 | 0.67 | 67% | 100% | 100% | 100% |
+| 1500 | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| 5000 | 3.2 | 0.67 | 0% | 100% | 100% | 100% |
 
 <!-- END sweep-cells -->
 
 ### Strength of heteroscedasticity
 
-The log standard deviation is `h` times a sum of cell, feature and entry effects; the
-root-mean-square `sd` is held at 0.83, so only its spread changes.
+The log standard deviation is `h` times a sum of cell, feature and entry effects, and the
+root-mean-square `sd` is held at 0.83. Compare estimators **within** a row. The trend down the
+rows is confounded: with the root-mean-square fixed, a wider spread makes the typical entry much
+less noisy (see the median `sd` column), so the data carry more information at large `h`.
 
 <!-- BEGIN sweep-heteroscedasticity -->
 
@@ -205,21 +212,21 @@ Share of seeds where each estimator had the lowest Frobenius error:
 
 | Strength h (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0% | 0% | 43% | 57% | 0% |
-| 0.5 | 0% | 7% | 30% | 63% | 0% |
-| 1 | 0% | 3% | 33% | 63% | 0% |
-| 2 | 0% | 0% | 53% | 47% | 0% |
-| 3 | 0% | 0% | 33% | 67% | 0% |
+| 0 | 0% | 0% | 43% | 57% | 57% |
+| 0.5 | 0% | 7% | 30% | 63% | 63% |
+| 1 | 0% | 3% | 33% | 63% | 63% |
+| 2 | 0% | 0% | 53% | 47% | 47% |
+| 3 | 0% | 0% | 33% | 67% | 67% |
 
 Diagnostics:
 
-| Strength h (G = 10, C = 1500) | sd p90/p10 | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 0 | 1.0 | 0% | 100% | 100% | 100% |
-| 0.5 | 1.8 | 0% | 100% | 100% | 100% |
-| 1 | 3.1 | 0% | 100% | 100% | 100% |
-| 2 | 9.8 | 13% | 100% | 100% | 100% |
-| 3 | 30.6 | 60% | 100% | 100% | 100% |
+| Strength h (G = 10, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1.0 | 0.83 | 0% | 100% | 100% | 100% |
+| 0.5 | 1.8 | 0.79 | 0% | 100% | 100% | 100% |
+| 1 | 3.1 | 0.68 | 0% | 100% | 100% | 100% |
+| 2 | 9.8 | 0.38 | 13% | 100% | 100% | 100% |
+| 3 | 30.6 | 0.15 | 60% | 100% | 100% | 100% |
 
 <!-- END sweep-heteroscedasticity -->
 
@@ -250,16 +257,16 @@ Share of seeds where each estimator had the lowest Frobenius error:
 | sd factor (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 0.5x | 0% | 0% | 100% | 0% | 0% |
-| 1x | 0% | 0% | 43% | 57% | 0% |
-| 2x | 13% | 0% | 83% | 3% | 0% |
+| 1x | 0% | 0% | 43% | 57% | 57% |
+| 2x | 13% | 0% | 83% | 3% | 3% |
 
 Diagnostics:
 
-| sd factor (G = 10, C = 1500) | sd p90/p10 | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 0.5x | 3.1 | 0% | 100% | 100% | 100% |
-| 1x | 3.1 | 0% | 100% | 100% | 100% |
-| 2x | 3.1 | 100% | 100% | 100% | 100% |
+| sd factor (G = 10, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5x | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 1x | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 2x | 3.1 | 0.67 | 100% | 100% | 100% | 100% |
 
 <!-- END sweep-misspecification -->
 
@@ -290,10 +297,10 @@ Share of seeds where each estimator had the lowest Frobenius error:
 
 Diagnostics:
 
-| Latent covariance (G = 25, C = 1500) | sd p90/p10 | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| block | 3.2 | 3% | 100% | 100% | 100% |
-| sparse | 3.2 | 0% | 100% | 100% | 100% |
+| Latent covariance (G = 25, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| block | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| sparse | 3.2 | 0.67 | 0% | 100% | 100% | 100% |
 
 <!-- END sweep-structure -->
 
@@ -301,5 +308,3 @@ Diagnostics:
 
 Non-Gaussian latent values or errors, correlated errors, covariates, missing values and `sd`
 estimated from replicates are not part of this sweep. The sweep does not measure run time.
-One ill-conditioned GLS solve warning was traced to strength 3.0, G = 10, seed 24 (that fit
-converged). A second such warning in the run was not traced.

@@ -58,7 +58,7 @@ both are regularization choices rather than new biological information.
 > **Warning:** do not pass posterior means and SDs (from scVI or any Bayesian model) as the
 > measurement and error layers. The corrected, maximum likelihood and factor estimators are
 > only valid for noisy measurements with known, independent noise. Posterior means are already
-> shrunk, so subtracting posterior variance can be worse than no correction. See
+> shrunk, so subtracting posterior variance can be worse than using the means uncorrected. See
 > [why](docs/single-cell.md#why-posterior-summaries-fail).
 
 ```python
@@ -87,8 +87,9 @@ those uncertainties from counts.
 
 ## Simulation results
 
-Simulated data with known truth: 1,500 cells, 10 features, block covariance and strongly
-heteroscedastic Gaussian errors whose standard deviations are given to the estimators.
+Simulated data with known truth: 1,500 cells, 10 features, block covariance and heteroscedastic
+Gaussian errors whose standard deviations are given to the estimators. The factor model is given
+the true rank (2).
 Median over 100 seeds; lower is better. These are results under the model's own assumptions,
 not evidence about real data.
 

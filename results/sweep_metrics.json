@@ -156,7 +156,7 @@
       "mean": 0.029833601811280405,
       "sd": 0.007565344764046395
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.5666666666666667,
      "fraction_converged": 1.0
     }
    },
@@ -1031,7 +1031,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6711031008316795
   },
   {
    "condition": {
@@ -2014,7 +2015,8 @@
       "n_iter": 7
      }
     }
-   ]
+   ],
+   "median_sd": 0.6578241992850407
   },
   {
    "condition": {
@@ -2997,7 +2999,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6648000592436611
   },
   {
    "condition": {
@@ -3980,7 +3983,8 @@
       "n_iter": 8
      }
     }
-   ]
+   ],
+   "median_sd": 0.6656566946990374
   },
   {
    "condition": {
@@ -4963,7 +4967,8 @@
       "n_iter": 8
      }
     }
-   ]
+   ],
+   "median_sd": 0.6711108217722265
   },
   {
    "condition": {
@@ -5946,7 +5951,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6716488134837604
   },
   {
    "condition": {
@@ -6929,7 +6935,8 @@
       "n_iter": 7
      }
     }
-   ]
+   ],
+   "median_sd": 0.6578241992850407
   },
   {
    "condition": {
@@ -7912,7 +7919,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6651031553572335
   },
   {
    "condition": {
@@ -8021,7 +8029,7 @@
       "mean": 0.033363701696519796,
       "sd": 0.009081229521989804
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.5666666666666667,
      "fraction_converged": 1.0
     }
    },
@@ -8896,7 +8904,8 @@
       "n_iter": 5
      }
     }
-   ]
+   ],
+   "median_sd": 0.83
   },
   {
    "condition": {
@@ -9005,7 +9014,7 @@
       "mean": 0.031854752741346824,
       "sd": 0.009121424890104542
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.6333333333333333,
      "fraction_converged": 1.0
     }
    },
@@ -9880,7 +9889,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.7905325696591954
   },
   {
    "condition": {
@@ -9989,7 +9999,7 @@
       "mean": 0.02932016721595758,
       "sd": 0.008922992750486823
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.6333333333333333,
      "fraction_converged": 1.0
     }
    },
@@ -10864,7 +10874,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6837710435810753
   },
   {
    "condition": {
@@ -10973,7 +10984,7 @@
       "mean": 0.025281924252992815,
       "sd": 0.008221999406954464
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.4666666666666667,
      "fraction_converged": 1.0
     }
    },
@@ -11848,7 +11859,8 @@
       "n_iter": 10
      }
     }
-   ]
+   ],
+   "median_sd": 0.38320778554719703
   },
   {
    "condition": {
@@ -11957,7 +11969,7 @@
       "mean": 0.02534199459210588,
       "sd": 0.01261297665801926
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.6666666666666666,
      "fraction_converged": 1.0
     }
    },
@@ -12832,7 +12844,8 @@
       "n_iter": 47
      }
     }
-   ]
+   ],
+   "median_sd": 0.15027901391101725
   },
   {
    "condition": {
@@ -13815,7 +13828,8 @@
       "n_iter": 7
      }
     }
-   ]
+   ],
+   "median_sd": 0.6711031008316795
   },
   {
    "condition": {
@@ -13923,7 +13937,7 @@
       "mean": 0.029833601811280405,
       "sd": 0.007565344764046395
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.5666666666666667,
      "fraction_converged": 1.0
     }
    },
@@ -14798,7 +14812,8 @@
       "n_iter": 6
      }
     }
-   ]
+   ],
+   "median_sd": 0.6711031008316795
   },
   {
    "condition": {
@@ -14906,7 +14921,7 @@
       "mean": 0.2268422259367269,
       "sd": 0.010946988055368327
      },
-     "fraction_lowest_frobenius": 0.0,
+     "fraction_lowest_frobenius": 0.03333333333333333,
      "fraction_converged": 1.0
     }
    },
@@ -15781,7 +15796,8 @@
       "n_iter": 7
      }
     }
-   ]
+   ],
+   "median_sd": 0.6711031008316795
   },
   {
    "condition": {
@@ -16764,7 +16780,8 @@
       "n_iter": 7
      }
     }
-   ]
+   ],
+   "median_sd": 0.6578241992850407
   },
   {
    "condition": {
@@ -17747,7 +17764,8 @@
       "n_iter": 8
      }
     }
-   ]
+   ],
+   "median_sd": 0.6702729480872948
   }
  ]
 }

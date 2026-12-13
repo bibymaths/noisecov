@@ -6,7 +6,7 @@
     measurements with known, independent noise: `x = truth + noise`. A posterior mean from
     scVI or any other Bayesian model is not such a measurement. It is already shrunk toward
     the prior, so subtracting the posterior variance removes that variance twice, and the
-    result can be **worse than no correction at all**.
+    result can be **worse than using the posterior means uncorrected**.
 
     See [the demonstration below](#why-posterior-summaries-fail).
 
