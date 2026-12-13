@@ -39,3 +39,15 @@ def test_gradient_matches_finite_differences(errors, with_covariates):
         ]
     )
     np.testing.assert_allclose(gradient, numeric, rtol=0, atol=1e-6)
+
+
+def test_objective_does_not_depend_on_the_factorisation_block_size(monkeypatch):
+    data = inputs()
+    X = data["X"]
+    arguments = (X, np.column_stack([np.ones(len(X)), data["covariates"]]), data["sd"] ** 2, None)
+    model = nc.HeteroscedasticGaussianCovariance()
+    value, gradient = model._objective(parameters(), *arguments)
+    monkeypatch.setattr("noisecov.likelihood._BLOCK_BYTES", 1)  # one observation per block
+    blocked_value, blocked_gradient = model._objective(parameters(), *arguments)
+    np.testing.assert_allclose(blocked_value, value, rtol=1e-12)
+    np.testing.assert_allclose(blocked_gradient, gradient, rtol=1e-10, atol=1e-14)

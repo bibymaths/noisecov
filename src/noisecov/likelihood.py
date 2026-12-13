@@ -15,6 +15,8 @@ from .preprocessing import prepare_design_matrix
 from .psd import repair_covariance
 
 FloatArray = NDArray[np.float64]
+# Target size of the temporary stacks built while factorising observation covariances.
+_BLOCK_BYTES = 32 * 1024**2
 
 
 class HeteroscedasticGaussianCovariance:
@@ -85,23 +87,65 @@ class HeteroscedasticGaussianCovariance:
         return result
 
     @staticmethod
+    def _inverse_cholesky(
+        covariance: FloatArray,
+        diagonal_errors: FloatArray | None,
+        full_errors: FloatArray | None,
+        n_observations: int,
+    ) -> tuple[FloatArray, FloatArray]:
+        """Stack ``inv(chol(Sigma + D_c))`` and the log determinants.
+
+        Observations are processed in blocks so that temporary arrays stay small; the
+        returned ``(C, G, G)`` stack satisfies ``(Sigma + D_c)^-1 = W_c.T @ W_c``.
+        """
+        n_features = covariance.shape[0]
+        block = max(1, _BLOCK_BYTES // (8 * n_features**2))
+        whiteners = np.empty((n_observations, n_features, n_features), dtype=np.float64)
+        log_determinants = np.empty(n_observations, dtype=np.float64)
+        index = np.arange(n_features)
+        for start in range(0, n_observations, block):
+            stop = min(start + block, n_observations)
+            if diagonal_errors is not None:
+                total = np.repeat(covariance[None], stop - start, axis=0)
+                total[:, index, index] += diagonal_errors[start:stop]
+            else:
+                assert full_errors is not None
+                total = covariance + full_errors[start:stop]
+            cholesky = np.linalg.cholesky(total)
+            diagonal = np.diagonal(cholesky, axis1=1, axis2=2)
+            log_determinants[start:stop] = 2.0 * np.log(diagonal).sum(axis=1)
+            whiteners[start:stop] = np.tril(np.linalg.inv(cholesky))
+        return whiteners, log_determinants
+
+    @staticmethod
     def _profile_coefficients(
         X: FloatArray,
         design: FloatArray,
-        precisions: list[FloatArray],
+        whiteners: FloatArray,
     ) -> FloatArray:
+        """Generalized least squares coefficients given the whitening matrices."""
         n_predictors = design.shape[1]
-        n_features = X.shape[1]
+        n_observations, n_features = X.shape
         if n_predictors == 0:
             return np.empty((0, n_features), dtype=np.float64)
+        stacked = whiteners.reshape(n_observations * n_features, n_features)
+        normal = np.empty((n_features, n_predictors, n_features, n_predictors))
+        for k in range(n_predictors):
+            for other in range(k, n_predictors):
+                weights = np.repeat(design[:, k] * design[:, other], n_features)
+                block = stacked.T @ (stacked * weights[:, None])
+                normal[:, k, :, other] = block
+                normal[:, other, :, k] = block
+        whitened = np.einsum("cij,cj->ci", whiteners, X, optimize=True)
+        weighted = np.einsum("cij,ci->cj", whiteners, whitened, optimize=True)
+        right = weighted.T @ design
         dimension = n_predictors * n_features
-        normal = np.zeros((dimension, dimension), dtype=np.float64)
-        right = np.zeros(dimension, dtype=np.float64)
-        for x_c, q_c, precision in zip(X, design, precisions, strict=True):
-            qq = np.outer(q_c, q_c)
-            normal += np.kron(precision, qq)
-            right += np.outer(q_c, precision @ x_c).reshape(-1, order="F")
-        coefficients = linalg.solve(normal, right, assume_a="pos", check_finite=False)
+        coefficients = linalg.solve(
+            normal.reshape(dimension, dimension),
+            right.reshape(dimension),
+            assume_a="pos",
+            check_finite=False,
+        )
         return coefficients.reshape((n_predictors, n_features), order="F")
 
     def _objective(
@@ -116,32 +160,21 @@ class HeteroscedasticGaussianCovariance:
         latent_cholesky = self._unpack_cholesky(parameters, n_features)
         covariance = latent_cholesky @ latent_cholesky.T
         covariance.flat[:: n_features + 1] += self.min_variance
-        identity = np.eye(n_features)
 
-        decompositions: list[tuple[FloatArray, bool]] = []
-        precisions: list[FloatArray] = []
-        for cell in range(n_observations):
-            total = covariance.copy()
-            if diagonal_errors is not None:
-                total.flat[:: n_features + 1] += diagonal_errors[cell]
-            else:
-                assert full_errors is not None
-                total += full_errors[cell]
-            factor = linalg.cho_factor(total, lower=True, check_finite=False)
-            decompositions.append(factor)
-            precisions.append(linalg.cho_solve(factor, identity, check_finite=False))
-
-        coefficients = self._profile_coefficients(X, design, precisions)
+        whiteners, log_determinants = self._inverse_cholesky(
+            covariance, diagonal_errors, full_errors, n_observations
+        )
+        coefficients = self._profile_coefficients(X, design, whiteners)
         fitted = design @ coefficients if design.shape[1] else np.zeros_like(X)
-        gradient_covariance = np.zeros_like(covariance)
-        negative_log_likelihood = 0.0
+        whitened = np.einsum("cij,cj->ci", whiteners, X - fitted, optimize=True)
+        solved = np.einsum("cij,ci->cj", whiteners, whitened, optimize=True)
         constant = n_features * np.log(2.0 * np.pi)
-        for cell, (factor, precision) in enumerate(zip(decompositions, precisions, strict=True)):
-            residual = X[cell] - fitted[cell]
-            solved = linalg.cho_solve(factor, residual, check_finite=False)
-            log_determinant = 2.0 * np.log(np.diag(factor[0])).sum()
-            negative_log_likelihood += 0.5 * (constant + log_determinant + residual @ solved)
-            gradient_covariance += 0.5 * (precision - np.outer(solved, solved))
+        negative_log_likelihood = 0.5 * (
+            n_observations * constant + log_determinants.sum() + np.sum(whitened**2)
+        )
+        # sum_c (Sigma + D_c)^-1 is the cross-product of the stacked whiteners.
+        stacked = whiteners.reshape(n_observations * n_features, n_features)
+        gradient_covariance = 0.5 * (stacked.T @ stacked - solved.T @ solved)
 
         # The envelope theorem permits differentiating the profiled objective
         # while holding the exact GLS coefficients fixed.
@@ -243,18 +276,10 @@ class HeteroscedasticGaussianCovariance:
         covariance.flat[:: n_features + 1] += self.min_variance
 
         # Recompute profiled coefficients at the optimum for public attributes.
-        identity = np.eye(n_features)
-        precisions = []
-        for cell in range(n_observations):
-            total = covariance.copy()
-            if diagonal_errors is not None:
-                total.flat[:: n_features + 1] += diagonal_errors[cell]
-            else:
-                assert full_errors is not None
-                total += full_errors[cell]
-            factor = linalg.cho_factor(total, lower=True, check_finite=False)
-            precisions.append(linalg.cho_solve(factor, identity, check_finite=False))
-        coefficients = self._profile_coefficients(X_array, design, precisions)
+        whiteners, _ = self._inverse_cholesky(
+            covariance, diagonal_errors, full_errors, n_observations
+        )
+        coefficients = self._profile_coefficients(X_array, design, whiteners)
         fitted = design @ coefficients if design.shape[1] else np.zeros_like(X_array)
 
         self.n_features_in_ = n_features
