@@ -124,6 +124,7 @@ def sweep_family(data: dict[str, Any], family: str) -> str:
         [
             label(r["condition"]),
             f"{r['median_sd_p90_over_p10']:.1f}",
+            f"{r['median_sd']:.2f}",
             _percent(r["summary"]["corrected"]["fraction_raw_indefinite"]),
             *[_percent(r["summary"][n]["fraction_converged"]) for n in iterative],
         ]
@@ -132,6 +133,7 @@ def sweep_family(data: dict[str, Any], family: str) -> str:
     status_header = [
         title,
         "sd p90/p10",
+        "median sd",
         "Raw corrected indefinite",
         *[f"{LABELS[n]} converged" for n in iterative],
     ]

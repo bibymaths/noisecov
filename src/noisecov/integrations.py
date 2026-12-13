@@ -22,8 +22,8 @@ def posterior_samples_to_gaussian(
        likelihood or factor estimators as measurements and measurement errors.
        Those estimators assume ``x = truth + independent noise``. A posterior
        mean is already shrunk toward the prior, so subtracting the posterior
-       variance removes it a second time and the result can be worse than no
-       correction at all. See ``docs/single-cell.md``.
+       variance removes it a second time and the result can be worse than using the
+       means uncorrected. See ``docs/single-cell.md``.
 
     Parameters
     ----------

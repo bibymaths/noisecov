@@ -89,7 +89,11 @@ def run_job(job: tuple[dict[str, Any], int]) -> dict[str, Any]:
         factor_ranks={"factor_rank2": 2, "factor_rankG5": math.ceil(G / 5)},
         **SETTINGS,
     )
-    return {"sd_p90_over_p10": float(q90 / q10), "results": results}
+    return {
+        "sd_p90_over_p10": float(q90 / q10),
+        "median_sd": float(np.median(sd)),
+        "results": results,
+    }
 
 
 def main() -> None:
@@ -108,6 +112,7 @@ def main() -> None:
         records.append(
             {
                 "condition": condition,
+                "median_sd": float(np.median([r["median_sd"] for r in block])),
                 "median_sd_p90_over_p10": float(np.median([r["sd_p90_over_p10"] for r in block])),
                 "summary": summarize([r["results"] for r in block]),
                 "runs": [r["results"] for r in block],

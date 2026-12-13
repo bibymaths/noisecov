@@ -87,7 +87,16 @@ def _spread(values: list[float]) -> dict[str, float] | None:
 def summarize(runs: list[dict[str, dict[str, Any]]]) -> dict[str, dict[str, Any]]:
     """Summarise per-seed results for each estimator."""
     names = list(runs[0])
-    best = [min(names, key=lambda n: run[n]["relative_frobenius_error"]) for run in runs]
+    # Estimators that tie (the same fit under two names) are all counted as lowest.
+    best = [
+        {
+            n
+            for n in names
+            if run[n]["relative_frobenius_error"]
+            <= min(run[m]["relative_frobenius_error"] for m in names) + 1e-12
+        }
+        for run in runs
+    ]
     summary: dict[str, dict[str, Any]] = {}
     for name in names:
         rows = [run[name] for run in runs]
@@ -96,7 +105,7 @@ def summarize(runs: list[dict[str, dict[str, Any]]]) -> dict[str, dict[str, Any]
             "correlation_rmse": _spread(
                 [r["correlation_rmse"] for r in rows if r["correlation_rmse"] is not None]
             ),
-            "fraction_lowest_frobenius": best.count(name) / len(runs),
+            "fraction_lowest_frobenius": sum(name in b for b in best) / len(runs),
         }
         if "converged" in rows[0]:
             entry["fraction_converged"] = float(np.mean([r["converged"] for r in rows]))
