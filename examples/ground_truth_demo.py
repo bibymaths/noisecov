@@ -1,4 +1,10 @@
-"""Ground-truth covariance recovery experiment used in the documentation."""
+"""Single-seed illustration of ground-truth covariance recovery.
+
+One simulated dataset is not evidence about typical performance; the repeated-seed
+experiment is ``benchmarks/multi_seed.py``. Run with:
+
+    uv run --extra examples python examples/ground_truth_demo.py
+"""
 
 from __future__ import annotations
 
