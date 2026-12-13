@@ -18,7 +18,9 @@
 - `from_anndata`: layer-aware, subset-aware AnnData workflow.
 - `residualize`: explicit OLS mean model with leverage diagnostics.
 - `simulate_measurement_error`: deterministic ground-truth simulation.
-- `posterior_samples_to_gaussian`: validated, explicitly lossy bridge from posterior draws.
+- `posterior_samples_to_gaussian`: descriptive summary of posterior draws; requires
+  `acknowledge_shrinkage=True`, and its output is [not valid input](single-cell.md#why-posterior-summaries-fail)
+  for the noise-aware estimators.
 - `relative_frobenius_error`, `spectral_norm_error`, `correlation_rmse`,
   `principal_subspace_angle`: scientific recovery metrics.
 

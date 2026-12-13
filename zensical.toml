@@ -1,8 +1,8 @@
 [project]
 site_name = "noisecov"
 site_description = "Noise-aware latent covariance estimation"
-site_url = "https://OWNER.github.io/noisecov/"
-repo_url = "https://github.com/OWNER/noisecov"
+site_url = "https://bibymaths.github.io/noisecov/"
+repo_url = "https://github.com/bibymaths/noisecov"
 docs_dir = "docs"
 extra_javascript = [
   "javascripts/mathjax.js",
@@ -37,3 +37,4 @@ features = [
 
 [project.markdown_extensions]
 pymdownx.arithmatex.generic = true
+admonition = {}

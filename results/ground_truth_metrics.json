@@ -1,0 +1,20 @@
+{
+  "naive": {
+    "relative_frobenius_error": 0.44063964489709556,
+    "correlation_rmse": 0.1739496550424832
+  },
+  "corrected": {
+    "relative_frobenius_error": 0.09900584852578759,
+    "correlation_rmse": 0.046706067142300335
+  },
+  "mle": {
+    "relative_frobenius_error": 0.08035601750194499,
+    "correlation_rmse": 0.03499363854331964,
+    "converged": true
+  },
+  "factor": {
+    "relative_frobenius_error": 0.08323359894373752,
+    "correlation_rmse": 0.03014204172206077,
+    "converged": true
+  }
+}

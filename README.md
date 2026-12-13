@@ -17,14 +17,16 @@ so (x_c \sim \mathcal N(\mu, \Sigma + D_c)). The target is the latent covariance
 
 ## Install
 
+`noisecov` is not on PyPI yet. Install it from the repository:
+
 ```bash
-uv add noisecov
+uv add "noisecov @ git+https://github.com/bibymaths/noisecov"
 ```
 
 AnnData support is optional:
 
 ```bash
-uv add "noisecov[anndata]"
+uv add "noisecov[anndata] @ git+https://github.com/bibymaths/noisecov"
 ```
 
 ## Minimal example
@@ -53,6 +55,12 @@ both are regularization choices rather than new biological information.
 
 ## AnnData
 
+> **Warning:** do not pass posterior means and SDs (from scVI or any Bayesian model) as the
+> measurement and error layers. The corrected, maximum likelihood and factor estimators are
+> only valid for noisy measurements with known, independent noise. Posterior means are already
+> shrunk, so subtracting posterior variance can be worse than using the means uncorrected. See
+> [why](docs/single-cell.md#why-posterior-summaries-fail).
+
 ```python
 result = nc.from_anndata(
     adata,
@@ -77,23 +85,39 @@ Raw UMI counts do not usually satisfy this Gaussian observation model. `noisecov
 meaningful measurement means and standard deviations on the analyzed scale; it does not infer
 those uncertainties from counts.
 
-## Ground-truth demonstration
+## Simulation results
 
-The committed reproducible experiment uses 1,500 cells, 10 features, block covariance, and
-strong gene-by-cell heteroscedastic errors. Lower is better:
+Simulated data with known truth: 1,500 cells, 10 features, block covariance and heteroscedastic
+Gaussian errors whose standard deviations are given to the estimators. The factor model is given
+the true rank (2).
+Median over 100 seeds; lower is better. These are results under the model's own assumptions,
+not evidence about real data.
 
-| Estimator | Relative Frobenius error | Correlation RMSE |
-|---|---:|---:|
-| Naive | 0.441 | 0.174 |
-| Corrected | 0.099 | 0.047 |
-| Heteroscedastic MLE | 0.080 | 0.035 |
-| Rank-2 factor model | 0.083 | 0.030 |
+<!-- BEGIN headline -->
 
-Both iterative models converged. Reproduce with
-`uv run python examples/ground_truth_demo.py`; machine-readable results and the comparison
-figure are in [`results/`](results/ground_truth_metrics.json).
+| Estimator | Rel. Frobenius, median [IQR] | mean ± sd | Correlation RMSE, median [IQR] | mean ± sd | Converged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Naive | 0.362 [0.312, 0.422] | 0.370 ± 0.083 | 0.161 [0.147, 0.176] | 0.161 ± 0.020 | n/a |
+| Corrected | 0.082 [0.073, 0.093] | 0.084 ± 0.015 | 0.040 [0.035, 0.046] | 0.041 ± 0.009 | n/a |
+| ML | 0.072 [0.065, 0.085] | 0.074 ± 0.015 | 0.033 [0.028, 0.037] | 0.033 ± 0.007 | 100% |
+| Factor (rank 2) | 0.071 [0.061, 0.079] | 0.072 ± 0.016 | 0.029 [0.024, 0.033] | 0.030 ± 0.008 | 100% |
 
-[Documentation](https://OWNER.github.io/noisecov) ·
-[Repository](https://github.com/OWNER/noisecov) ·
-[PyPI](https://pypi.org/project/noisecov/) ·
+<!-- END headline -->
+
+Reproduce with `uv run python benchmarks/multi_seed.py`
+([raw output](results/multi_seed_metrics.json)). The iterative fits use the same stopping
+tolerances as the single-seed example. Tightening them changes the factor model's error; see
+[simulations](docs/simulations.md), which also covers the cases where noise-aware estimation
+loses, including a misspecified `sd`.
+
+`examples/ground_truth_demo.py` draws one of these datasets (seed 2026) with a figure. It is
+an illustration only:
+
+```bash
+git clone https://github.com/bibymaths/noisecov && cd noisecov
+uv run --extra examples python examples/ground_truth_demo.py
+```
+
+[Documentation](https://bibymaths.github.io/noisecov) ·
+[Repository](https://github.com/bibymaths/noisecov) ·
 [Citation](CITATION.cff)

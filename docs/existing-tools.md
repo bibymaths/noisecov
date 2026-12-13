@@ -23,7 +23,7 @@ estimators of the corrected target.
 |---|---|---|---|
 | [AnnData](https://anndata.readthedocs.io/en/stable/generated/anndata.AnnData.html) | Axis-aligned `X`, `layers`, `varm`, and `varp`; H5AD I/O | A container, not an uncertainty-aware estimator | Optional `anndata` extra and the primary single-cell interface |
 | [Scanpy](https://scanpy.readthedocs.io/en/stable/generated/scanpy.pp.pca.html) | Filtering, highly-variable-gene selection, standard PCA and public example datasets | Standard PCA/covariance does not consume per-cell/per-gene Gaussian error bars | Notebook/development group only, not imported by the package |
-| [scvi-tools](https://docs.scvi-tools.org/en/stable/api/reference/scvi.model.base.RNASeqMixin.html) | Count-level generative models, posterior and posterior-predictive samples | scVI does not directly solve the supplied-(x,delta) covariance problem. Posterior uncertainty, count noise and this project's Gaussian observation error are distinct | Optional `scvi` extra and documented bridge only |
+| [scvi-tools](https://docs.scvi-tools.org/en/stable/api/reference/scvi.model.base.RNASeqMixin.html) | Count-level generative models, posterior and posterior-predictive samples | scVI does not directly solve the supplied-(x,delta) covariance problem. Posterior uncertainty, count noise and this project's Gaussian observation error are distinct | Optional `scvi` extra. Its posterior summaries are [not valid input](single-cell.md#why-posterior-summaries-fail) for the noise-aware estimators |
 
 The core package intentionally does not depend on Scanpy or scvi-tools.
 
