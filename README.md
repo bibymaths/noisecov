@@ -17,14 +17,16 @@ so (x_c \sim \mathcal N(\mu, \Sigma + D_c)). The target is the latent covariance
 
 ## Install
 
+`noisecov` is not on PyPI yet. Install it from the repository:
+
 ```bash
-uv add noisecov
+uv add "noisecov @ git+https://github.com/bibymaths/noisecov"
 ```
 
 AnnData support is optional:
 
 ```bash
-uv add "noisecov[anndata]"
+uv add "noisecov[anndata] @ git+https://github.com/bibymaths/noisecov"
 ```
 
 ## Minimal example
@@ -93,7 +95,6 @@ Both iterative models converged. Reproduce with
 `uv run python examples/ground_truth_demo.py`; machine-readable results and the comparison
 figure are in [`results/`](results/ground_truth_metrics.json).
 
-[Documentation](https://OWNER.github.io/noisecov) ·
-[Repository](https://github.com/OWNER/noisecov) ·
-[PyPI](https://pypi.org/project/noisecov/) ·
+[Documentation](https://bibymaths.github.io/noisecov) ·
+[Repository](https://github.com/bibymaths/noisecov) ·
 [Citation](CITATION.cff)

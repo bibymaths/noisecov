@@ -36,14 +36,15 @@ dependencies = [
 [project.optional-dependencies]
 anndata = ["anndata>=0.10"]
 scvi = ["anndata>=0.10", "scvi-tools>=1.3"]
+examples = ["matplotlib>=3.9"]
 
 [project.scripts]
 noisecov = "noisecov.cli:app"
 
 [project.urls]
-Documentation = "https://OWNER.github.io/noisecov"
-Repository = "https://github.com/OWNER/noisecov"
-Issues = "https://github.com/OWNER/noisecov/issues"
+Documentation = "https://bibymaths.github.io/noisecov"
+Repository = "https://github.com/bibymaths/noisecov"
+Issues = "https://github.com/bibymaths/noisecov/issues"
 
 [dependency-groups]
 dev = [
