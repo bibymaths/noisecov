@@ -34,5 +34,63 @@ has `score` and `covariance_standard_errors`; the factor model has `score` and `
 - `relative_frobenius_error`, `spectral_norm_error`, `correlation_rmse`,
   `principal_subspace_angle`: scientific recovery metrics.
 
-All public data matrices use observations × features. Full API signatures and NumPy-style
-docstrings are available through Python `help()`.
+All public data matrices use observations × features. Signatures and docstrings follow,
+generated from the source.
+
+## Reference: estimators
+
+::: noisecov.naive_covariance
+
+::: noisecov.corrected_covariance
+
+::: noisecov.estimate_covariance
+
+::: noisecov.covariance_to_correlation
+
+## Reference: model classes
+
+::: noisecov.HeteroscedasticGaussianCovariance
+
+::: noisecov.HeteroscedasticFactorAnalysis
+
+## Reference: uncertainty, rank and checks
+
+::: noisecov.bootstrap_covariance
+
+::: noisecov.BootstrapResult
+
+::: noisecov.select_n_factors
+
+::: noisecov.RankSelection
+
+::: noisecov.check_sd_calibration
+
+::: noisecov.CalibrationResult
+
+## Reference: anndata, preprocessing and simulation
+
+::: noisecov.from_anndata
+
+::: noisecov.AnnDataCovarianceResult
+
+::: noisecov.residualize
+
+::: noisecov.ResidualizationResult
+
+::: noisecov.simulate_measurement_error
+
+::: noisecov.SimulationResult
+
+::: noisecov.make_covariance
+
+::: noisecov.posterior_samples_to_gaussian
+
+## Reference: metrics
+
+::: noisecov.relative_frobenius_error
+
+::: noisecov.spectral_norm_error
+
+::: noisecov.correlation_rmse
+
+::: noisecov.principal_subspace_angle

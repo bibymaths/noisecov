@@ -1,3 +1,17 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bibymaths/noisecov/main/docs/assets/brand/wordmark-dark.svg">
+    <img alt="noisecov: covariance with known measurement error" src="https://raw.githubusercontent.com/bibymaths/noisecov/main/docs/assets/brand/wordmark-light.svg" width="520">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/bibymaths/noisecov/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bibymaths/noisecov/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://bibymaths.github.io/noisecov/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2Fnoisecov-1f2a44"></a>
+  <img alt="Python 3.11 to 3.13" src="https://img.shields.io/badge/python-3.11%E2%80%933.13-3a8fd6">
+  <a href="https://github.com/bibymaths/noisecov/blob/main/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+</p>
+
 # noisecov
 
 Ordinary covariance treats all observed variation as real variation. When every
