@@ -3,6 +3,7 @@
 from .anndata import AnnDataCovarianceResult, from_anndata
 from .correlation import covariance_to_correlation
 from .covariance import corrected_covariance, estimate_covariance, naive_covariance
+from .diagnostics import CalibrationResult, check_sd_calibration
 from .factor import HeteroscedasticFactorAnalysis
 from .integrations import posterior_samples_to_gaussian
 from .likelihood import HeteroscedasticGaussianCovariance
@@ -20,12 +21,14 @@ from .uncertainty import BootstrapResult, bootstrap_covariance
 __all__ = [
     "AnnDataCovarianceResult",
     "BootstrapResult",
+    "CalibrationResult",
     "HeteroscedasticFactorAnalysis",
     "HeteroscedasticGaussianCovariance",
     "RankSelection",
     "ResidualizationResult",
     "SimulationResult",
     "bootstrap_covariance",
+    "check_sd_calibration",
     "corrected_covariance",
     "correlation_rmse",
     "covariance_to_correlation",

@@ -20,6 +20,7 @@ nav = [
   { "Choosing a Method" = "choosing-a-method.md" },
   { "Simulations" = "simulations.md" },
   { "API Reference" = "api.md" },
+  { "Checking Error Bars" = "calibration.md" },
   { "Scaling" = "scaling.md" },
   { "Assumptions and Limitations" = "limitations.md" },
   { "Existing Tools" = "existing-tools.md" },
