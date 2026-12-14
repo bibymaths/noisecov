@@ -4,8 +4,12 @@ Run after ``scripts/download_procan.py``:
     uv run --extra examples python examples/real_data/procan_analysis.py
 
 One run per cell line (r1) is the estimation data. Two runs from two other peptide
-preparations (r2, r3) give the noise model (cross-fitted over halves of the cell lines)
-and the reference covariance Cov(r2, r3).
+preparations (r2, r3) give the noise model and the reference covariance Cov(r2, r3).
+
+The cell lines are split in two. The noise model for one half comes from the other, and
+estimate and reference come from the half itself; reported numbers average the two
+directions. With noise and reference from the same lines the noise terms cancel, and the
+error no longer tests the correction.
 """
 
 from __future__ import annotations
@@ -109,8 +113,12 @@ def prepare(seed: int) -> dict[str, Any]:
         halves = pdata.split_halves(int(keep.sum()), rng)
         noise = pdata.cross_fit_noise(data, reps[keep][:, :, eligible], halves)
         kept_triples = [t for t, k in zip(triples, keep, strict=True) if k]
+        half = np.zeros(len(data), dtype=np.int64)
+        half[halves[1]] = 1
         datasets[name] = {
             "reps": data,
+            "reference": reps[keep][:, :, eligible],
+            "half": half,
             **noise,
             "instruments": np.array([[instrument[r] for r in t] for t in kept_triples]),
             "proteins": proteins[chosen],
@@ -190,6 +198,33 @@ def metrics(matrix: np.ndarray, gold: np.ndarray) -> dict[str, float]:
     }
 
 
+def halves(data: dict[str, np.ndarray]) -> list[tuple[np.ndarray, dict[str, np.ndarray]]]:
+    """Each half of the lines with the cached noise estimates from the other half."""
+    rows = (data["half"] == label for label in (0, 1))
+    return [(data["reps"][r], {k: data[k][r] for k in NOISE_KEYS}) for r in rows]
+
+
+def average(per_half: list[dict[str, dict[str, float]]]) -> dict[str, dict[str, float]]:
+    first, second = per_half
+    return {n: {k: (first[n][k] + second[n][k]) / 2 for k in first[n]} for n in first}
+
+
+def evaluate(
+    split: list[tuple[np.ndarray, dict[str, np.ndarray]]],
+    ranks: list[int],
+    *,
+    scale: float = 1.0,
+) -> tuple[dict[str, dict[str, float]], list[dict[str, bool]]]:
+    """Metrics averaged over both directions, and the flags of each direction."""
+    per_half, flags = [], []
+    for (reps, noise), rank in zip(split, ranks, strict=True):
+        estimates, half_flags = estimate(reps[:, 0], noise, rank, scale=scale)
+        gold = pdata.gold_covariance(reps[:, 1], reps[:, 2])
+        per_half.append({n: metrics(m, gold) for n, m in estimates.items()})
+        flags.append(half_flags)
+    return average(per_half), flags
+
+
 # --- diagnostics and controls ------------------------------------------------------------
 def quantiles(values: np.ndarray) -> list[float]:
     return [float(q) for q in np.quantile(values, [0.05, 0.25, 0.5, 0.75, 0.95])]
@@ -253,12 +288,13 @@ def diagnostics(data: dict[str, np.ndarray], seed: int) -> dict[str, Any]:
     }
 
 
-def controls(data: dict[str, np.ndarray], rank: int, seed: int) -> dict[str, Any]:
+def controls(data: dict[str, np.ndarray], ranks: list[int], seed: int) -> dict[str, Any]:
     reps, noise = data["reps"], {k: data[k] for k in NOISE_KEYS}
     rng = np.random.default_rng(seed)
     gold = pdata.gold_covariance(reps[:, 1], reps[:, 2])
     shuffled_gold = pdata.gold_covariance(reps[:, 1], reps[rng.permutation(len(reps)), 2])
     off = np.triu_indices(gold.shape[0], 1)
+    rank = ranks[0]
     estimates, _ = estimate(reps[:, 0], noise, rank)
     scrambled = np.column_stack([rng.permutation(c) for c in reps[:, 0].T])
     on_scrambled, _ = estimate(scrambled, noise, rank)
@@ -281,11 +317,7 @@ def controls(data: dict[str, np.ndarray], rank: int, seed: int) -> dict[str, Any
         "rms_correlation_real_r1": {n: size(m) for n, m in estimates.items()},
         "rms_correlation_scrambled_r1": {n: size(m) for n, m in on_scrambled.items()},
         "sd_scaled": {
-            f"{scale:g}x": {
-                name: metrics(matrix, gold)
-                for name, matrix in estimate(reps[:, 0], noise, rank, scale=scale)[0].items()
-            }
-            for scale in (0.5, 2.0)
+            f"{scale:g}x": evaluate(halves(data), ranks, scale=scale)[0] for scale in (0.5, 2.0)
         },
     }
 
@@ -297,20 +329,21 @@ def cached_stratum(name: str) -> dict[str, np.ndarray]:
         return dict(data)
 
 
-def bootstrap_job(job: tuple[str, int, int]) -> dict[str, Any]:
-    name, rank, resample = job
+def bootstrap_job(job: tuple[str, list[int], int]) -> dict[str, Any]:
+    """Resample lines within each half and refit the noise model on the resample."""
+    name, ranks, resample = job
     data = cached_stratum(name)
     rng = np.random.default_rng([CONFIG["bootstrap_seed"], STRATA.index(name), resample])
-    index = rng.integers(len(data["reps"]), size=len(data["reps"]))
-    reps = data["reps"][index]
-    noise = {k: data[k][index] for k in NOISE_KEYS}
-    estimates, flags = estimate(reps[:, 0], noise, rank)
-    gold = pdata.gold_covariance(reps[:, 1], reps[:, 2])
+    index = pdata.resample_within(data["half"], rng)
+    split = pdata.halves_with_noise(
+        data["reps"][index], data["reference"][index], data["half"][index]
+    )
+    values, flags = evaluate(split, ranks)
     return {
         "stratum": name,
         "resample": resample,
-        "metrics": {n: metrics(m, gold) for n, m in estimates.items()},
-        "flags": flags,
+        "metrics": values,
+        "flags": {k: (flags[0][k] + flags[1][k]) / 2 for k in flags[0]},
     }
 
 
@@ -366,30 +399,35 @@ def write(name: str, payload: Any) -> None:
 
 
 def point_estimates(data: dict[str, np.ndarray], seed: int) -> dict[str, Any]:
-    reps, noise = data["reps"], {k: data[k] for k in NOISE_KEYS}
-    scores = {
-        rank: held_out_log_likelihood(reps[:, 0], noise["smooth"], rank, seed)
-        for rank in CONFIG["factor_ranks"]
-    }
-    rank = max(scores, key=lambda k: scores[k])
-    start = time.perf_counter()
-    estimates, flags = estimate(reps[:, 0], noise, rank)
-    seconds = time.perf_counter() - start
-    mle_full = HeteroscedasticGaussianCovariance(**CONFIG["mle"]).fit(
-        reps[:, 0], error_cov=noise["full"]
-    )
-    estimates["mle_full"] = mle_full.covariance_
-    flags["mle_full_converged"] = mle_full.converged_
-    gold = pdata.gold_covariance(reps[:, 1], reps[:, 2])
+    ranks, scores, per_half, flags = [], [], [], []
+    seconds, excluded = 0.0, []
+    for reps, noise in halves(data):
+        score = {
+            rank: held_out_log_likelihood(reps[:, 0], noise["smooth"], rank, seed)
+            for rank in CONFIG["factor_ranks"]
+        }
+        rank = max(score, key=lambda k: score[k])
+        start = time.perf_counter()
+        estimates, half_flags = estimate(reps[:, 0], noise, rank)
+        seconds += time.perf_counter() - start
+        mle_full = HeteroscedasticGaussianCovariance(**CONFIG["mle"]).fit(
+            reps[:, 0], error_cov=noise["full"]
+        )
+        estimates["mle_full"] = mle_full.covariance_
+        half_flags["mle_full_converged"] = mle_full.converged_
+        gold = pdata.gold_covariance(reps[:, 1], reps[:, 2])
+        ranks.append(rank)
+        scores.append({str(k): v for k, v in score.items()})
+        per_half.append({n: metrics(m, gold) for n, m in estimates.items()})
+        flags.append(half_flags)
+        excluded.append(int(np.sum(np.diag(gold) <= CONFIG["gold_variance_floor"])))
     return {
-        "factor_rank": rank,
-        "held_out_log_likelihood": {str(k): v for k, v in scores.items()},
-        "metrics": {n: metrics(m, gold) for n, m in estimates.items()},
+        "factor_ranks": ranks,
+        "held_out_log_likelihood": scores,
+        "metrics": average(per_half),
         "flags": flags,
         "seconds_for_bootstrapped_estimators": seconds,
-        "proteins_excluded_from_correlation": int(
-            np.sum(np.diag(gold) <= CONFIG["gold_variance_floor"])
-        ),
+        "proteins_excluded_from_correlation": excluded,
     }
 
 
@@ -405,7 +443,7 @@ def point_job(job: tuple[int, str]) -> dict[str, Any]:
     out: dict[str, Any] = {"point": point_estimates(data, seed)}
     if seed == CONFIG["seed"]:
         out["diagnostics"] = diagnostics(data, seed)
-        out["controls"] = controls(data, out["point"]["factor_rank"], seed)
+        out["controls"] = controls(data, out["point"]["factor_ranks"], seed)
     return out
 
 
@@ -452,7 +490,7 @@ def main() -> None:
         )
 
         jobs = [
-            (name, primary[name]["point"]["factor_rank"], b)
+            (name, primary[name]["point"]["factor_ranks"], b)
             for b in range(arguments.resamples)
             for name in STRATA
         ]

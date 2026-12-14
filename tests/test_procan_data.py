@@ -67,3 +67,33 @@ def test_cross_fit_never_uses_a_line_s_own_replicates():
     after = pdata.cross_fit_noise(changed, changed, halves)
     for key in ("smooth", "unsmoothed", "full"):
         assert np.array_equal(before[key][halves[0]], after[key][halves[0]]), key
+
+
+def _split_example():
+    rng = np.random.default_rng(3)
+    reps = rng.standard_normal((40, 3, 4))
+    reference = rng.standard_normal((40, 3, 60))
+    half = np.repeat([0, 1], 20)
+    return reps, reference, half
+
+
+def test_noise_and_evaluation_lines_are_disjoint():
+    reps, reference, half = _split_example()
+    before = pdata.halves_with_noise(reps, reference, half)
+    changed = reps.copy()
+    changed[half == 0, 1] += 100.0  # the first half's own replicate differences
+    changed_reference = reference.copy()
+    changed_reference[half == 0, 1] += 100.0
+    after = pdata.halves_with_noise(changed, changed_reference, half)
+    assert len(before) == 2
+    np.testing.assert_array_equal(after[0][0], changed[half == 0])
+    for key in ("smooth", "unsmoothed", "per_measurement", "full"):
+        np.testing.assert_array_equal(after[0][1][key], before[0][1][key])
+        assert not np.allclose(after[1][1][key], before[1][1][key])
+
+
+def test_resampling_never_moves_a_line_between_halves():
+    _, _, half = _split_example()
+    index = pdata.resample_within(half, np.random.default_rng(0))
+    np.testing.assert_array_equal(half[index], half)
+    assert len(np.unique(index)) < len(index)

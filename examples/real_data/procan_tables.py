@@ -53,7 +53,7 @@ def data_table(summary: dict[str, Any]) -> str:
             str(entry["cell_lines"]),
             str(entry["cell_lines_dropped"]),
             f"{entry['mean_log2_intensity']:.2f}",
-            str(summary["strata"][name]["factor_rank"]),
+            " / ".join(str(r) for r in summary["strata"][name]["factor_ranks"]),
         ]
         for name, entry in summary["data"]["strata"].items()
     ]
@@ -63,17 +63,15 @@ def data_table(summary: dict[str, Any]) -> str:
         "Cell lines used",
         "Cell lines dropped",
         "Mean log2 intensity",
-        "Factor rank chosen",
+        "Factor rank chosen (each half)",
     ]
-    return table(header, rows)
-
-
-def by_stratum(strata: dict[str, dict[str, Any]], metric: str) -> str:
-    rows = [
-        [label, *[f"{strata[s][name][metric]:.3f}" for s in STRATA]]
-        for name, label in ESTIMATORS.items()
-    ]
-    return table([METRICS[metric], *STRATA], rows)
+    data = summary["data"]
+    shared = (
+        f"{data['lines_on_three_instruments']} of the "
+        f"{data['cell_lines_with_three_preparations']} cell lines with three preparations "
+        "have their three runs on three different instruments."
+    )
+    return table(header, rows) + "\n\n" + shared
 
 
 def point_tables(summary: dict[str, Any]) -> str:
@@ -119,9 +117,20 @@ def bootstrap_tables(bootstrap: dict[str, Any]) -> str:
     return "\n\n".join(out)
 
 
-def disjoint_tables(supplement: dict[str, Any]) -> str:
-    strata = {s: supplement["strata"][s]["disjoint_halves"] for s in STRATA}
-    return "\n\n".join(by_stratum(strata, metric) for metric in METRICS)
+def instrument_tables(supplement: dict[str, Any]) -> str:
+    entries = {s: supplement["strata"][s]["distinct_instruments"] for s in STRATA}
+    strata = {s: entries[s]["metrics"] for s in STRATA}
+    names = [n for n in ESTIMATORS if n in strata["low"]]
+    out = [
+        table(
+            ["Stratum", *STRATA],
+            [["Cell lines used", *[str(entries[s]["cell_lines"]) for s in STRATA]]],
+        )
+    ]
+    for metric, title in METRICS.items():
+        rows = [[ESTIMATORS[n], *[f"{strata[s][n][metric]:.3f}" for s in STRATA]] for n in names]
+        out.append(table([title, *STRATA], rows))
+    return "\n\n".join(out)
 
 
 def sensitivity_table(summary: dict[str, Any], sensitivity: dict[str, Any]) -> str:
@@ -203,16 +212,9 @@ def noise_table(diagnostics: dict[str, Any]) -> str:
     return table(["Noise diagnostic", *STRATA], rows)
 
 
-def rank_table(summary: dict[str, Any], supplement: dict[str, Any]) -> str:
-    ranks: dict[str, dict[str, float]] = {}
-    for stratum in STRATA:
-        scores = dict(summary["strata"][stratum]["held_out_log_likelihood"])
-        for rank, entry in supplement["strata"][stratum]["ranks"].items():
-            scores[rank] = entry["held_out_log_likelihood"]
-        ranks[stratum] = scores
-    rows = [
-        [rank, *[f"{ranks[s][rank]:.2f}" for s in STRATA]] for rank in sorted(ranks["low"], key=int)
-    ]
+def rank_table(supplement: dict[str, Any]) -> str:
+    ranks = {s: supplement["strata"][s]["ranks"] for s in STRATA}
+    rows = [[rank, *[f"{ranks[s][rank]:.2f}" for s in STRATA]] for rank in ranks["low"]]
     return table(["Rank: held-out log likelihood", *STRATA], rows)
 
 
@@ -246,10 +248,10 @@ def blocks() -> dict[str, str]:
         "procan-noise": noise_table(load("diagnostics")),
         "procan-point": point_tables(summary),
         "procan-bootstrap": bootstrap_tables(load("bootstrap")),
-        "procan-disjoint": disjoint_tables(supplement),
+        "procan-instruments": instrument_tables(supplement),
         "procan-sensitivity": sensitivity_table(summary, load("sensitivity")),
         "procan-scaled": scaled_table(summary, load("controls")),
-        "procan-ranks": rank_table(summary, supplement),
+        "procan-ranks": rank_table(supplement),
         "procan-permutations": permutation_table(supplement),
     }
 

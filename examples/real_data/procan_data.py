@@ -150,3 +150,26 @@ def cross_fit_noise(
         out["per_measurement"][apply_to] = np.sqrt(np.interp(reps[apply_to, 0], x, y))
         out["full"][apply_to] = full_noise_covariance(difference)
     return out
+
+
+def halves_with_noise(
+    reps: np.ndarray, reference: np.ndarray, half: np.ndarray
+) -> list[tuple[np.ndarray, dict[str, np.ndarray]]]:
+    """Split into the two halves, each with the noise estimates built from the other.
+
+    Evaluating one half at a time keeps the lines that define the noise model out of
+    both the estimate and the reference. Averaging the two halves' noise over all lines
+    instead would subtract almost exactly the noise already removed from the reference.
+    """
+    rows = (np.flatnonzero(half == 0), np.flatnonzero(half == 1))
+    noise = cross_fit_noise(reps, reference, rows)
+    return [(reps[r], {k: v[r] for k, v in noise.items()}) for r in rows]
+
+
+def resample_within(half: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Bootstrap line indices, drawn separately inside each half."""
+    index = np.arange(half.size)
+    for label in np.unique(half):
+        rows = np.flatnonzero(half == label)
+        index[rows] = rng.choice(rows, rows.size)
+    return index
