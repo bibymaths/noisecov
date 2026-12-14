@@ -47,6 +47,7 @@ latent_corr = nc.covariance_to_correlation(latent_cov)
 | You want to | Read |
 | --- | --- |
 | Run it on your data | [Getting started](getting-started.md) |
+| Copy code for a task, or point an AI tool at the docs | [Code by intent](intents.md) |
 | Pick an estimator | [Choosing a method](choosing-a-method.md) |
 | Know how far to trust the result | [Assumptions and limitations](limitations.md), [uncertainty](uncertainty.md) |
 | Look up a function | [API reference](api.md) |

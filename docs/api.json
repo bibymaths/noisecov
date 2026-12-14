@@ -1,0 +1,289 @@
+{
+  "name": "noisecov",
+  "version": "0.1.0",
+  "summary": "Python package that estimates covariance among latent features when every measurement has a known, possibly different, Gaussian measurement error.",
+  "install": "pip install noisecov",
+  "documentation": "https://bibymaths.github.io/noisecov",
+  "intents": [
+    {
+      "intent": "Setup",
+      "language": "python",
+      "code": "import numpy as np\n\nimport noisecov as nc\n\nsim = nc.simulate_measurement_error(n_cells=300, n_features=8, random_state=1)\nX, sd = sim.X, sim.sd  # replace with your data\n"
+    },
+    {
+      "intent": "Estimate the latent covariance and correlation",
+      "language": "python",
+      "code": "covariance = nc.corrected_covariance(X, sd, psd=\"clip\")\ncorrelation = nc.covariance_to_correlation(covariance)\n"
+    },
+    {
+      "intent": "Fit by maximum likelihood",
+      "language": "python",
+      "code": "model = nc.HeteroscedasticGaussianCovariance().fit(X, sd)\nassert model.converged_\ncovariance, correlation = model.covariance_, model.correlation_\n"
+    },
+    {
+      "intent": "Use a factor model for many features",
+      "language": "python",
+      "code": "choice = nc.select_n_factors(X, sd, ranks=range(1, 5))\nmodel = nc.HeteroscedasticFactorAnalysis(choice.n_factors).fit(X, sd)\nloadings, scores = model.loadings_, model.transform(X, sd=sd)\n"
+    },
+    {
+      "intent": "Put intervals on the covariance",
+      "language": "python",
+      "code": "result = nc.bootstrap_covariance(X, sd, n_resamples=100)\nlower, upper = result.lower, result.upper\n"
+    },
+    {
+      "intent": "Use noise that is correlated between features",
+      "language": "python",
+      "code": "error_cov = np.stack([np.diag(row**2) for row in sd])  # use your full matrices here\ncovariance = nc.corrected_covariance(X, error_cov=error_cov, psd=\"clip\")\n"
+    },
+    {
+      "intent": "Remove covariates such as batch",
+      "language": "python",
+      "code": "batch = (np.arange(len(X)) % 2)[:, None].astype(float)\ncovariance = nc.corrected_covariance(X, sd, covariates=batch, psd=\"clip\")\nmodel = nc.HeteroscedasticGaussianCovariance().fit(X, sd, covariates=batch)\n"
+    },
+    {
+      "intent": "Handle unmeasured values",
+      "language": "python",
+      "code": "partial = X.copy()\npartial[::10, 0] = np.nan\nmodel = nc.HeteroscedasticGaussianCovariance(allow_missing=True).fit(partial, sd)\n"
+    },
+    {
+      "intent": "Check the error bars against replicates",
+      "language": "python",
+      "code": "rng = np.random.default_rng(0)\nreplicates = sim.Z_true[:, None, :] + rng.standard_normal((len(X), 2, X.shape[1])) * sd[:, None, :]\ncheck = nc.check_sd_calibration(replicates, sd)\nprint(check.sd_scale, check.flagged, check.max_abs_noise_correlation)\n"
+    },
+    {
+      "intent": "Work with AnnData",
+      "language": "python",
+      "code": "import anndata as ad\n\nadata = ad.AnnData(X.copy(), layers={\"measurement_sd\": sd.copy()})\nresult = nc.from_anndata(adata, sd_layer=\"measurement_sd\", method=\"corrected\")\ncovariance = result.covariance\n"
+    },
+    {
+      "intent": "Measure the error against a known truth",
+      "language": "python",
+      "code": "estimate = nc.corrected_covariance(X, sd, psd=\"clip\")\nerror = nc.relative_frobenius_error(estimate, sim.Sigma_true)\nrmse = nc.correlation_rmse(estimate, sim.Sigma_true)\n"
+    },
+    {
+      "intent": "Use the command line",
+      "language": "bash",
+      "code": "noisecov simulate -o simulation.npz\nnoisecov inspect data.h5ad\nnoisecov estimate data.h5ad -o result.h5ad --sd-layer measurement_sd\n"
+    }
+  ],
+  "api": [
+    {
+      "name": "AnnDataCovarianceResult",
+      "kind": "class",
+      "signature": "(covariance: FloatArray | None, correlation: FloatArray | None, genes: NDArray[np.str_], method: str, model: Any | None = None, loadings: FloatArray | None = None, adata: Any | None = None)",
+      "summary": "Result of an AnnData covariance workflow.",
+      "doc": "Result of an AnnData covariance workflow.",
+      "methods": []
+    },
+    {
+      "name": "BootstrapResult",
+      "kind": "class",
+      "signature": "(estimate: FloatArray, standard_error: FloatArray, lower: FloatArray, upper: FloatArray, resamples: FloatArray)",
+      "summary": "Point estimate with element-wise bootstrap standard errors and intervals.",
+      "doc": "Point estimate with element-wise bootstrap standard errors and intervals.",
+      "methods": []
+    },
+    {
+      "name": "CalibrationResult",
+      "kind": "class",
+      "signature": "(sd_scale: FloatArray, p_value: FloatArray, flagged: NDArray[np.bool_], fraction_above_1_96: float, fraction_above_3: float, max_abs_noise_correlation: float)",
+      "summary": "Per-feature and pooled calibration of the standard deviations.",
+      "doc": "Per-feature and pooled calibration of the standard deviations.\n\nAttributes\n----------\nsd_scale\n    Per feature, the factor by which the supplied ``sd`` would have to be multiplied\n    to match the spread between replicates. One means consistent.\np_value\n    Two-sided chi-square p-value per feature, not corrected for multiple features.\nflagged\n    ``p_value < alpha / n_features`` (Bonferroni).\nfraction_above_1_96, fraction_above_3\n    Tail fractions of standardized differences between the first two replicates,\n    pooled over features. Gaussian values are 0.050 and 0.0027.\nmax_abs_noise_correlation\n    Largest absolute correlation between features of those standardized differences.\n    Large values contradict the assumption of independent errors. It is a maximum\n    over all pairs, so it grows with the number of features by chance.",
+      "methods": []
+    },
+    {
+      "name": "HeteroscedasticFactorAnalysis",
+      "kind": "class",
+      "signature": "(n_factors: int = 10, *, max_iter: int = 200, tolerance: float = 1e-05, min_noise_variance: float = 1e-06, fit_intercept: bool = True, random_state: int = 0, max_dense_bytes: int = 536870912, verbose: bool = False, allow_missing: bool = False) -> None",
+      "summary": "Low-rank latent covariance with known element-wise measurement errors.",
+      "doc": "Low-rank latent covariance with known element-wise measurement errors.\n\nThe model is\n\n``x_c = q_c B + L f_c + eta_c + epsilon_c``\n\nwith ``f_c ~ N(0, I)``, ``eta_c ~ N(0, diag(psi))`` and known\n``epsilon_c ~ N(0, diag(sd[c] ** 2))``. Consequently the latent covariance\nis ``L @ L.T + diag(psi)``. Fitting uses an expectation/conditional-\nmaximization algorithm and only solves ``n_factors x n_factors`` systems\nin the E-step.",
+      "methods": [
+        {
+          "name": "fit",
+          "signature": "(self, X: ArrayLike, sd: ArrayLike, *, covariates: ArrayLike | None = None) -> HeteroscedasticFactorAnalysis",
+          "doc": "Fit the factor model to cells-by-features measurements and errors."
+        },
+        {
+          "name": "score",
+          "signature": "(self, X: ArrayLike, sd: ArrayLike, *, covariates: ArrayLike | None = None) -> float",
+          "doc": "Return the mean log likelihood of observations under the fitted model.\n\nThe fitted mean-model coefficients are used unchanged, so this is a true\nheld-out score for observations that were not used in fitting. (The dense\nmodel's ``score`` instead re-estimates the coefficients on the scored data.)"
+        },
+        {
+          "name": "transform",
+          "signature": "(self, X: ArrayLike, *, sd: ArrayLike, covariates: ArrayLike | None = None) -> FloatArray",
+          "doc": "Return posterior factor means for new observations."
+        },
+        {
+          "name": "get_params",
+          "signature": "(self, deep: bool = True) -> dict[str, Any]",
+          "doc": "Return constructor parameters for estimator interoperability."
+        }
+      ]
+    },
+    {
+      "name": "HeteroscedasticGaussianCovariance",
+      "kind": "class",
+      "signature": "(*, max_iter: int = 200, tolerance: float = 1e-07, min_variance: float = 1e-08, fit_intercept: bool = True, max_dense_bytes: int = 536870912, verbose: bool = False, allow_missing: bool = False) -> None",
+      "summary": "Estimate a dense latent covariance under known observation errors.",
+      "doc": "Estimate a dense latent covariance under known observation errors.\n\nThe fitted model is\n\n``x_c ~ Normal(q_c @ B, Sigma + D_c)``,\n\nwhere ``D_c`` is known and ``Sigma`` is parameterized as\n``L @ L.T + min_variance * I``. For each proposed ``Sigma``, the mean-model\ncoefficients ``B`` are profiled exactly by generalized least squares.\n\nParameters\n----------\nmax_iter\n    Maximum L-BFGS-B iterations.\ntolerance\n    Optimization tolerance.\nmin_variance\n    Non-negative numerical floor added to the latent covariance.\nfit_intercept\n    Include an intercept in the mean model.\nmax_dense_bytes\n    Guard for dense intermediate allocations.\nverbose\n    Pass optimizer progress to SciPy.\nallow_missing\n    Treat NaN entries of ``X`` as not measured. Each observation then contributes the\n    marginal density of its measured features, and ``sd`` or ``error_cov`` entries\n    for unmeasured values are ignored. This assumes values are missing at random.",
+      "methods": [
+        {
+          "name": "fit",
+          "signature": "(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None, initial_covariance: ArrayLike | None = None) -> HeteroscedasticGaussianCovariance",
+          "doc": "Fit the heteroscedastic marginal likelihood.\n\nSupply exactly one of ``sd`` or ``error_cov``. Full measurement-error\ncovariance is supported for moderate feature counts."
+        },
+        {
+          "name": "covariance_standard_errors",
+          "signature": "(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None) -> FloatArray",
+          "doc": "Standard errors of ``covariance_`` from the observed information.\n\nPass the data used in :meth:`fit`. The information is computed for the free\nentries of ``Sigma`` with the mean-model coefficients profiled out.\n\nThe values are large-sample approximations that treat ``sd`` as known. When the\nestimate lies at or near the boundary of the positive-definite cone they do not\napply; a ``RuntimeWarning`` is issued and NaN is returned."
+        },
+        {
+          "name": "score",
+          "signature": "(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None) -> float",
+          "doc": "Return mean log likelihood under the fitted covariance.\n\nMean-model coefficients are re-profiled for the supplied dataset."
+        },
+        {
+          "name": "get_params",
+          "signature": "(self, deep: bool = True) -> dict[str, Any]",
+          "doc": "Return constructor parameters for estimator interoperability."
+        }
+      ]
+    },
+    {
+      "name": "RankSelection",
+      "kind": "class",
+      "signature": "(n_factors: int, scores: dict[int, float], method: str)",
+      "summary": "The chosen rank and the criterion value of every candidate.",
+      "doc": "The chosen rank and the criterion value of every candidate.\n\nFor ``method=\"cv\"`` the score is the mean held-out log likelihood (higher is\nbetter); for ``method=\"bic\"`` it is BIC (lower is better).",
+      "methods": []
+    },
+    {
+      "name": "ResidualizationResult",
+      "kind": "class",
+      "signature": "(residuals: FloatArray, fitted: FloatArray, coefficients: FloatArray, design_matrix: FloatArray, leverage: FloatArray, rank: int, residual_degrees_of_freedom: int)",
+      "summary": "Output of an ordinary least-squares mean model.",
+      "doc": "Output of an ordinary least-squares mean model.",
+      "methods": []
+    },
+    {
+      "name": "SimulationResult",
+      "kind": "class",
+      "signature": "(X: FloatArray, sd: FloatArray, Z_true: FloatArray, Sigma_true: FloatArray, mean_true: FloatArray, metadata: dict[str, object])",
+      "summary": "A synthetic measurement-error dataset with known ground truth.",
+      "doc": "A synthetic measurement-error dataset with known ground truth.",
+      "methods": []
+    },
+    {
+      "name": "bootstrap_covariance",
+      "kind": "function",
+      "signature": "(X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, estimator: Callable[..., ArrayLike] = corrected_covariance, method: Literal['nonparametric', 'parametric'] = 'nonparametric', n_resamples: int = 200, level: float = 0.95, random_state: int = 0) -> BootstrapResult",
+      "summary": "Bootstrap a latent covariance estimator.",
+      "doc": "Bootstrap a latent covariance estimator.\n\nParameters\n----------\nX, sd, error_cov\n    As for the estimators; supply exactly one of ``sd`` or ``error_cov``.\nestimator\n    Called as ``estimator(X, sd)`` or ``estimator(X, error_cov=error_cov)`` and\n    returning a ``(G, G)`` matrix. For maximum likelihood use\n    ``lambda X, sd: HeteroscedasticGaussianCovariance().fit(X, sd).covariance_``.\nmethod\n    ``\"nonparametric\"`` resamples observations together with their errors.\n    ``\"parametric\"`` keeps each observation's error covariance and simulates from\n    the Gaussian model with a common mean and the PSD-clipped point estimate.\nlevel\n    Coverage targeted by the percentile interval. Actual coverage can be lower; see\n    ``docs/uncertainty.md``.\n\nNotes\n-----\nBoth methods treat ``sd`` as known, so they do not include uncertainty in the error\nbars. Neither supports covariates."
+    },
+    {
+      "name": "check_sd_calibration",
+      "kind": "function",
+      "signature": "(replicates: ArrayLike, sd: ArrayLike, *, alpha: float = 0.01) -> CalibrationResult",
+      "summary": "Compare supplied standard deviations with the disagreement between replicates.",
+      "doc": "Compare supplied standard deviations with the disagreement between replicates.\n\nUnder ``x_crg = z_cg + e_crg`` with independent ``e_crg ~ N(0, sd_crg**2)``, the\nweighted sum of squares about each observation's weighted mean (Cochran's Q) summed\nover observations is chi-square with ``C * (R - 1)`` degrees of freedom.\n\nParameters\n----------\nreplicates\n    Shape ``(n_observations, n_replicates, n_features)``.\nsd\n    Same shape, or ``(n_observations, n_features)`` when replicates share it.\n\nNotes\n-----\nThe check sees only differences between replicates. It **cannot** detect errors\nshared by all replicates of an observation (for example a common preparation or\nbatch effect when replicates are re-injections), or anything about observations\nwithout replicates. A feature that is over-estimated for some observations and\nunder-estimated for others can average out. Heavy-tailed errors raise the statistic\neven when the variances are right."
+    },
+    {
+      "name": "corrected_covariance",
+      "kind": "function",
+      "signature": "(X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None, fit_intercept: bool = True, psd: PSDMethod = 'none', ensure_psd: bool | None = None, min_eigenvalue: float = 0.0, shrinkage: float = 0.0, shrinkage_target: ShrinkageTarget = 'diagonal', max_dense_bytes: int = 536870912) -> FloatArray",
+      "summary": "Estimate latent covariance by subtracting known measurement covariance.",
+      "doc": "Estimate latent covariance by subtracting known measurement covariance.\n\nParameters\n----------\nX, sd\n    Cells/observations by features arrays. ``sd[c, g]`` is the known\n    Gaussian measurement standard deviation for ``X[c, g]``.\nerror_cov\n    Optional full error covariance with shape ``(C, G, G)``. Supply this\n    instead of ``sd`` when correlated measurement errors are known.\ncovariates\n    Optional observed mean-model covariates. When supplied, covariance is\n    estimated from OLS residuals and the noise correction accounts for\n    residual leverage. This estimates within-mean-model covariance.\npsd\n    ``\"none\"`` preserves the raw unbiased correction, ``\"clip\"`` clips\n    eigenvalues, and ``\"nearest\"`` uses alternating PSD/diagonal\n    projections. PSD repair is regularization, not biological evidence.\nensure_psd\n    Backward-compatible convenience: ``True`` selects ``psd=\"clip\"`` and\n    ``False`` selects ``psd=\"none\"``.\nshrinkage\n    Explicit convex shrinkage intensity in ``[0, 1]``. It is user chosen:\n    ordinary Ledoit-Wolf/OAS intensity formulas do not directly apply to a\n    covariance after heteroscedastic noise subtraction.\nshrinkage_target\n    ``\"diagonal\"`` or ``\"scaled_identity\"``.\n\nReturns\n-------\nnumpy.ndarray\n    Estimated latent covariance with shape ``(G, G)``."
+    },
+    {
+      "name": "correlation_rmse",
+      "kind": "function",
+      "signature": "(estimate: ArrayLike, truth: ArrayLike) -> float",
+      "summary": "Return RMSE between off-diagonal latent correlations.",
+      "doc": "Return RMSE between off-diagonal latent correlations."
+    },
+    {
+      "name": "covariance_to_correlation",
+      "kind": "function",
+      "signature": "(covariance: ArrayLike, *, min_variance: float = 0.0, invalid: str = 'raise') -> FloatArray",
+      "summary": "Convert latent covariance to correlation using latent variances.",
+      "doc": "Convert latent covariance to correlation using latent variances.\n\nParameters\n----------\ncovariance\n    Square latent covariance matrix.\nmin_variance\n    Variances at or below this threshold are considered invalid.\ninvalid\n    ``\"raise\"`` rejects invalid variances. ``\"nan\"`` returns NaN rows and\n    columns for them."
+    },
+    {
+      "name": "estimate_covariance",
+      "kind": "function",
+      "signature": "(X: ArrayLike, sd: ArrayLike | None = None, *, method: Literal['naive', 'corrected'] = 'corrected', **kwargs: Any) -> FloatArray",
+      "summary": "Dispatch the two transparent sample-covariance estimators.",
+      "doc": "Dispatch the two transparent sample-covariance estimators.\n\nLikelihood and factor estimators are stateful classes because their fitted\nparameters and convergence diagnostics are scientifically relevant."
+    },
+    {
+      "name": "from_anndata",
+      "kind": "function",
+      "signature": "(adata: Any, *, x_layer: str | None = None, sd_layer: str, genes: Sequence[str] | Sequence[int] | NDArray[Any] | None = None, method: AnnDataMethod = 'corrected', covariates: NDArray[Any] | None = None, n_factors: int = 20, psd: str = 'clip', shrinkage: float = 0.0, write: bool = False, copy: bool = True, overwrite: bool = False, max_dense_bytes: int = 536870912, **model_kwargs: Any) -> AnnDataCovarianceResult",
+      "summary": "Estimate feature covariance from an AnnData measurement/error pair.",
+      "doc": "Estimate feature covariance from an AnnData measurement/error pair.\n\n``adata`` is never modified unless ``write=True`` and ``copy=False``. When\na gene subset is requested, writing always targets a subset copy because\n``varp`` matrices must match the object's complete variable axis."
+    },
+    {
+      "name": "make_covariance",
+      "kind": "function",
+      "signature": "(n_features: int, *, structure: CovarianceStructure = 'block', n_factors: int = 3, block_size: int = 5, correlation: float = 0.65, random_state: int | np.random.Generator = 0) -> FloatArray",
+      "summary": "Construct a deterministic positive-definite covariance family.",
+      "doc": "Construct a deterministic positive-definite covariance family."
+    },
+    {
+      "name": "naive_covariance",
+      "kind": "function",
+      "signature": "(X: ArrayLike, *, ddof: int = 1) -> FloatArray",
+      "summary": "Return ordinary empirical covariance, ignoring measurement uncertainty.",
+      "doc": "Return ordinary empirical covariance, ignoring measurement uncertainty.\n\nParameters\n----------\nX\n    Measurements with shape ``(n_observations, n_features)``.\nddof\n    Degrees of freedom removed from the cross-product denominator.\n\nNotes\n-----\nThis is a baseline. Under additive independent measurement error its\ndiagonal includes both latent variance and average measurement variance."
+    },
+    {
+      "name": "posterior_samples_to_gaussian",
+      "kind": "function",
+      "signature": "(posterior_samples: ArrayLike, *, ddof: int = 1, acknowledge_shrinkage: bool = False) -> tuple[FloatArray, FloatArray]",
+      "summary": "Summarize posterior draws as cell-feature means and standard deviations.",
+      "doc": "Summarize posterior draws as cell-feature means and standard deviations.\n\n.. warning::\n\n   Do not pass the returned ``mean`` and ``sd`` to the corrected, maximum\n   likelihood or factor estimators as measurements and measurement errors.\n   Those estimators assume ``x = truth + independent noise``. A posterior\n   mean is already shrunk toward the prior, so subtracting the posterior\n   variance removes it a second time and the result can be worse than using the\n   means uncorrected. See ``docs/single-cell.md``.\n\nParameters\n----------\nposterior_samples\n    Array with shape ``(n_draws, n_cells, n_features)``. The sampled\n    quantity and its scale must be scientifically defined upstream.\nddof\n    Delta degrees of freedom for the standard deviation.\nacknowledge_shrinkage\n    Must be ``True``. It records that the caller has read the warning above.\n\nReturns\n-------\nmean, sd\n    Arrays with shape ``(n_cells, n_features)``.\n\nNotes\n-----\nThis lossy approximation discards posterior error correlations and does not\nturn count-level variability into Gaussian measurement error. It is useful\nonly when marginal Gaussian summaries are appropriate for the chosen\nposterior quantity."
+    },
+    {
+      "name": "principal_subspace_angle",
+      "kind": "function",
+      "signature": "(estimate: ArrayLike, truth: ArrayLike, *, rank: int) -> float",
+      "summary": "Return the largest principal angle in radians between leading subspaces.",
+      "doc": "Return the largest principal angle in radians between leading subspaces."
+    },
+    {
+      "name": "relative_frobenius_error",
+      "kind": "function",
+      "signature": "(estimate: ArrayLike, truth: ArrayLike) -> float",
+      "summary": "Return ``||estimate - truth||_F / ||truth||_F``.",
+      "doc": "Return ``||estimate - truth||_F / ||truth||_F``."
+    },
+    {
+      "name": "residualize",
+      "kind": "function",
+      "signature": "(X: ArrayLike, covariates: ArrayLike, *, fit_intercept: bool = True) -> ResidualizationResult",
+      "summary": "Fit ``X = Q B + R`` by OLS and return residualization diagnostics.",
+      "doc": "Fit ``X = Q B + R`` by OLS and return residualization diagnostics.\n\nResidualization changes the estimand from total across-cell covariance to\ncovariance remaining after the supplied mean model. It is never performed\nimplicitly by this function's callers."
+    },
+    {
+      "name": "select_n_factors",
+      "kind": "function",
+      "signature": "(X: ArrayLike, sd: ArrayLike, ranks: Iterable[int], *, method: Literal['cv', 'bic'] = 'cv', folds: int = 5, covariates: ArrayLike | None = None, random_state: int = 0, **model_kwargs: Any) -> RankSelection",
+      "summary": "Choose ``n_factors`` for :class:`HeteroscedasticFactorAnalysis`.",
+      "doc": "Choose ``n_factors`` for :class:`HeteroscedasticFactorAnalysis`.\n\nParameters\n----------\nranks\n    Candidate numbers of factors. If the winner is the largest candidate, extend\n    the grid before relying on it.\nmethod\n    ``\"cv\"`` scores held-out observations with :meth:`~HeteroscedasticFactorAnalysis.score`.\n    ``\"bic\"`` uses ``-2 log L + k log C`` with ``k`` counting loadings up to rotation,\n    uniquenesses and mean-model coefficients. BIC's large-sample justification is\n    not established for this model here; see ``docs/theory.md``.\nmodel_kwargs\n    Passed to the factor model."
+    },
+    {
+      "name": "simulate_measurement_error",
+      "kind": "function",
+      "signature": "(n_cells: int = 1000, n_features: int = 12, *, covariance: CovarianceStructure = 'block', noise: NoiseStructure = 'gene_cell', noise_scale: float = 0.7, n_factors: int = 3, random_state: int = 0) -> SimulationResult",
+      "summary": "Simulate latent Gaussian cells and heteroscedastic Gaussian errors.",
+      "doc": "Simulate latent Gaussian cells and heteroscedastic Gaussian errors."
+    },
+    {
+      "name": "spectral_norm_error",
+      "kind": "function",
+      "signature": "(estimate: ArrayLike, truth: ArrayLike) -> float",
+      "summary": "Return the spectral norm of the covariance estimation error.",
+      "doc": "Return the spectral norm of the covariance estimation error."
+    }
+  ]
+}

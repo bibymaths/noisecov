@@ -20,6 +20,7 @@ nav = [
   { "Home" = "index.md" },
   { "Get started" = [
     { "Getting started" = "getting-started.md" },
+    { "Code by intent" = "intents.md" },
     { "Choosing a method" = "choosing-a-method.md" },
     { "Single-cell / AnnData" = "single-cell.md" },
   ] },

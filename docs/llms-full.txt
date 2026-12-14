@@ -1,0 +1,1926 @@
+# noisecov
+
+> Python package that estimates covariance among latent features when every measurement has a known, possibly different, Gaussian measurement error.
+
+<!-- source: https://bibymaths.github.io/noisecov/index.html -->
+
+# noisecov documentation
+
+
+`noisecov` estimates covariance among latent features when every observation has a known,
+possibly different Gaussian measurement uncertainty.
+
+$$
+\underbrace{\operatorname{Cov}(x)}_{\text{observed variability}}
+=
+\underbrace{\Sigma}_{\text{latent variability}}
++
+\underbrace{\mathbb E[D_c]}_{\text{measurement variability}}.
+$$
+
+The package provides a transparent moment correction, a dense heteroscedastic likelihood and a
+low-rank factor model. Every method takes an observations by features array.
+
+!!! warning "Only as good as the error bars"
+    The identity is useful only when the supplied uncertainty is meaningful on the analyzed
+    scale. It is not a license to treat raw count data as Gaussian.
+
+## Install
+
+```bash
+pip install noisecov      # or: uv add noisecov
+```
+
+## One-screen workflow
+
+```python
+import noisecov as nc
+
+sim = nc.simulate_measurement_error(n_cells=2000, n_features=20, random_state=4)
+latent_cov = nc.corrected_covariance(sim.X, sim.sd, psd="clip")
+latent_corr = nc.covariance_to_correlation(latent_cov)
+```
+
+## Where to go
+
+| You want to | Read |
+| --- | --- |
+| Run it on your data | [Getting started](getting-started.md) |
+| Copy code for a task, or point an AI tool at the docs | [Code by intent](intents.md) |
+| Pick an estimator | [Choosing a method](choosing-a-method.md) |
+| Know how far to trust the result | [Assumptions and limitations](limitations.md), [uncertainty](uncertainty.md) |
+| Look up a function | [API reference](api.md) |
+
+<!-- source: https://bibymaths.github.io/noisecov/getting-started.html -->
+
+# Getting started
+
+## Installation
+
+```bash
+pip install noisecov      # or: uv add noisecov
+```
+
+For H5AD integration:
+
+```bash
+pip install "noisecov[anndata]"
+```
+
+## Inputs
+
+`X` and `sd` must both have shape `(n_cells, n_features)`. They must be expressed on the
+same scale: if `X` is log expression, `sd` must quantify uncertainty on that log-expression
+scale.
+
+```python
+cov = corrected_covariance(X, sd, psd="none")
+```
+
+`psd="none"` returns the raw moment estimate. Inspect it before deciding whether clipping,
+nearest-covariance repair, or shrinkage is scientifically acceptable.
+
+## Full error covariance
+
+When a full known $D_c$ exists, pass `error_cov` instead of `sd`:
+
+```python
+cov = corrected_covariance(X, error_cov=error_cov)
+model = HeteroscedasticGaussianCovariance().fit(X, error_cov=error_cov)
+```
+
+Marginal standard deviations cannot be used to invent these off-diagonal error covariances.
+
+<!-- source: https://bibymaths.github.io/noisecov/intents.html -->
+
+# Code by intent
+
+Find what you want to do, then copy the snippet. Every Python snippet here runs as part of the
+test suite, after the setup block. Machine-readable versions for AI tools are in
+[For AI assistants](#for-ai-assistants).
+
+## Rules before writing code
+
+- `sd` is the **standard deviation** of the measurement error, not the variance, and on the
+  same scale as `X`.
+- `X` and `sd` have shape `(observations, features)`.
+- `sd` must come from replicates, the instrument or a calibrated model. Do not invent it, and
+  do not use posterior means and standard deviations ([why](single-cell.md#why-posterior-summaries-fail)).
+- Noise that is correlated between features has to be passed as `error_cov`, shape
+  `(observations, features, features)`.
+- Iterative models report `converged_`. Check it.
+- Results are only as good as `sd`. See [assumptions and limitations](limitations.md).
+
+## Setup
+
+```python
+import numpy as np
+
+import noisecov as nc
+
+sim = nc.simulate_measurement_error(n_cells=300, n_features=8, random_state=1)
+X, sd = sim.X, sim.sd  # replace with your data
+```
+
+## Estimate the latent covariance and correlation
+
+```python
+covariance = nc.corrected_covariance(X, sd, psd="clip")
+correlation = nc.covariance_to_correlation(covariance)
+```
+
+`psd="none"` (the default) returns the raw estimate, which can be indefinite.
+
+## Fit by maximum likelihood
+
+```python
+model = nc.HeteroscedasticGaussianCovariance().fit(X, sd)
+assert model.converged_
+covariance, correlation = model.covariance_, model.correlation_
+```
+
+## Use a factor model for many features
+
+```python
+choice = nc.select_n_factors(X, sd, ranks=range(1, 5))
+model = nc.HeteroscedasticFactorAnalysis(choice.n_factors).fit(X, sd)
+loadings, scores = model.loadings_, model.transform(X, sd=sd)
+```
+
+## Put intervals on the covariance
+
+```python
+result = nc.bootstrap_covariance(X, sd, n_resamples=100)
+lower, upper = result.lower, result.upper
+```
+
+See [uncertainty](uncertainty.md) for how far these intervals can be trusted.
+
+## Use noise that is correlated between features
+
+```python
+error_cov = np.stack([np.diag(row**2) for row in sd])  # use your full matrices here
+covariance = nc.corrected_covariance(X, error_cov=error_cov, psd="clip")
+```
+
+## Remove covariates such as batch
+
+```python
+batch = (np.arange(len(X)) % 2)[:, None].astype(float)
+covariance = nc.corrected_covariance(X, sd, covariates=batch, psd="clip")
+model = nc.HeteroscedasticGaussianCovariance().fit(X, sd, covariates=batch)
+```
+
+## Handle unmeasured values
+
+```python
+partial = X.copy()
+partial[::10, 0] = np.nan
+model = nc.HeteroscedasticGaussianCovariance(allow_missing=True).fit(partial, sd)
+```
+
+This assumes values are [missing at random](missing-values.md). Nothing is imputed.
+
+## Check the error bars against replicates
+
+```python
+rng = np.random.default_rng(0)
+replicates = sim.Z_true[:, None, :] + rng.standard_normal((len(X), 2, X.shape[1])) * sd[:, None, :]
+check = nc.check_sd_calibration(replicates, sd)
+print(check.sd_scale, check.flagged, check.max_abs_noise_correlation)
+```
+
+## Work with AnnData
+
+```python
+import anndata as ad
+
+adata = ad.AnnData(X.copy(), layers={"measurement_sd": sd.copy()})
+result = nc.from_anndata(adata, sd_layer="measurement_sd", method="corrected")
+covariance = result.covariance
+```
+
+## Measure the error against a known truth
+
+```python
+estimate = nc.corrected_covariance(X, sd, psd="clip")
+error = nc.relative_frobenius_error(estimate, sim.Sigma_true)
+rmse = nc.correlation_rmse(estimate, sim.Sigma_true)
+```
+
+## Use the command line
+
+```bash
+noisecov simulate -o simulation.npz
+noisecov inspect data.h5ad
+noisecov estimate data.h5ad -o result.h5ad --sd-layer measurement_sd
+```
+
+## For AI assistants
+
+| File | Content |
+| --- | --- |
+| [`llms.txt`](https://bibymaths.github.io/noisecov/llms.txt) | Short index of the documentation, in the [llms.txt](https://llmstxt.org) layout |
+| [`llms-full.txt`](https://bibymaths.github.io/noisecov/llms-full.txt) | The documentation and API reference in one text file |
+| [`api.json`](https://bibymaths.github.io/noisecov/api.json) | Public API signatures, docstrings and the intents on this page |
+
+They are generated by `tools/build_llms.py`, and a test fails when they are out of date.
+
+<!-- source: https://bibymaths.github.io/noisecov/choosing-a-method.html -->
+
+# Choosing a method
+
+| Regime | Recommended starting point | Reason |
+|---|---|---|
+| $C\gg G$ | Corrected covariance | Transparent, fast, directly checks the noise correction |
+| Moderate $G$ | Dense heteroscedastic MLE | Uses every cell-specific $D_c$ in the likelihood |
+| $G\approx C$ or $G>C$ | Explicit shrinkage or factor model | Unregularized covariance is unstable or singular |
+| Very large $G$ | Gene selection and/or factor model | Never allocate a dense all-gene covariance casually |
+
+Start with the raw corrected estimate even if the final model is likelihood-based. Its diagonal,
+eigenvalues, and comparison with naive covariance reveal how strongly the supplied errors drive
+the answer.
+
+Choose factor rank by held-out marginal likelihood, stability of the recovered subspace, and
+scientific interpretability—not by maximizing in-sample fit alone.
+
+A conditional-dependence network requires a precision matrix, which is a separate regularized
+estimation problem. `noisecov` does not equate covariance with direct interaction.
+
+<!-- source: https://bibymaths.github.io/noisecov/single-cell.html -->
+
+# Single-cell and AnnData
+
+!!! warning "Do not pass posterior means and SDs as measurements and errors"
+
+    The corrected, maximum likelihood and factor estimators are only valid for noisy
+    measurements with known, independent noise: `x = truth + noise`. A posterior mean from
+    scVI or any other Bayesian model is not such a measurement. It is already shrunk toward
+    the prior, so subtracting the posterior variance removes that variance twice, and the
+    result can be **worse than using the posterior means uncorrected**.
+
+    See [the demonstration below](#why-posterior-summaries-fail).
+
+AnnData follows cells × genes, which matches the public API.
+
+```python
+result = from_anndata(
+    adata,
+    x_layer="measurement_mean",
+    sd_layer="measurement_sd",
+    genes=adata.var_names[adata.var["highly_variable"]],
+    method="corrected",
+)
+```
+
+Use `write=True` to produce an output AnnData object. Dense covariance and correlation are
+stored in `varp`; factor loadings are stored in `varm`. The original object is not modified by
+default. When a gene subset is requested, output is a subset copy so `varp` remains aligned.
+
+Sparse input layers are accepted, but the selected measurement/error blocks are densified.
+The package estimates memory before dense covariance allocation. Select highly variable or
+otherwise hypothesis-relevant genes before dense estimation.
+
+The estimators are tried on real replicate measurements in
+[real data](real-data.md), where correlated noise limits what a per-feature `sd` can do.
+
+## Why posterior summaries fail
+
+The law of total variance gives
+
+$$
+\operatorname{Var}(z) = \operatorname{Var}\big(\mathbb E[z\mid x]\big)
++ \mathbb E\big[\operatorname{Var}(z\mid x)\big].
+$$
+
+The covariance of posterior means is already *smaller* than the latent covariance, by the
+average posterior covariance. Noise subtraction assumes the opposite.
+
+[`benchmarks/posterior_summaries.py`](https://github.com/bibymaths/noisecov/blob/main/benchmarks/posterior_summaries.py)
+simulates Gaussian data with known truth (1,500 cells, 10 features) and computes the posterior
+exactly, so nothing below is due to approximate inference. Medians over 50 seeds
+([raw output](https://github.com/bibymaths/noisecov/blob/main/results/posterior_summaries.json)):
+
+
+| Input and estimator | Rel. Frobenius | Correlation RMSE | trace / true trace |
+| --- | ---: | ---: | ---: |
+| `x`, naive | 0.371 | 0.162 | 1.557 |
+| `x`, corrected (intended use) | 0.081 | 0.039 | 1.006 |
+| `x`, ML (intended use) | 0.071 | 0.033 | 1.005 |
+| posterior mean, naive | 0.144 | 0.099 | 0.787 |
+| posterior mean, corrected (**misuse**) | 0.243 | 0.219 | 0.621 |
+| posterior mean, ML (**misuse**) | 0.215 | 0.199 | 0.664 |
+| posterior mean, naive + mean posterior variance | 0.058 | 0.037 | 1.003 |
+| posterior mean, naive + mean posterior covariance | 0.041 | 0.016 | 1.003 |
+
+
+A trace ratio below 1 means latent variance has been lost.
+
+The last two rows are not a recommended method. They work here because the posterior was
+computed with the true mean and covariance as its prior, which a real analysis does not have.
+The last row also needs the full posterior covariance between features, which per-feature
+standard deviations discard.
+
+## What scVI does and does not provide
+
+scvi-tools models raw counts with count-based likelihoods and can return posterior or
+posterior predictive samples. Those are not Gaussian measurement errors for expression.
+
+A covariance estimated from posterior draws is also:
+
+- **model-dependent:** the decoder and the low-dimensional latent space impose structure on
+  which features can covary; and
+- **possibly too small:** scVI uses variational inference, which "generally underestimates the
+  variance of the posterior density"
+  ([Blei, Kucukelbir and McAuliffe, 2017](https://doi.org/10.1080/01621459.2017.1285773)).
+  This package has not measured the size of that effect for scVI.
+
+`posterior_samples_to_gaussian(samples, acknowledge_shrinkage=True)` still summarizes a
+`(draws, cells, genes)` array into per-entry means and standard deviations, for description or
+plotting. It refuses to run without the acknowledgement. Do not feed its output to the
+noise-aware estimators. `scvi-tools` remains an optional integration, not a covariance engine
+or core dependency.
+
+<!-- source: https://bibymaths.github.io/noisecov/statistical-model.html -->
+
+# Statistical model
+
+For cell $c$, let $z_c\in\mathbb R^G$ be the unobserved biological feature vector:
+
+$$
+z_c \sim \mathcal N(\mu,\Sigma), \qquad
+x_c\mid z_c \sim \mathcal N(z_c,D_c).
+$$
+
+Therefore
+
+$$
+x_c \sim \mathcal N(\mu,\Sigma+D_c).
+$$
+
+The estimand is $\Sigma$. The default error model is
+
+$$
+D_c=\operatorname{diag}(\delta_{c1}^2,\ldots,\delta_{cG}^2),
+$$
+
+which asserts that measurement errors are conditionally independent across features. The
+software can use a supplied full $D_c$ in the corrected and dense-likelihood estimators,
+but it never infers error correlations from standard deviations.
+
+## Mean structure
+
+With covariates $q_c$, the model becomes
+
+$$
+x_c=B^\top q_c+z_c+\epsilon_c.
+$$
+
+The corrected estimator uses an explicit OLS residual model and adjusts the noise correction
+for leverage. The dense likelihood profiles $B$ by generalized least squares. The factor
+model updates $B$ jointly with its loadings. In every case the target becomes residual
+latent covariance conditional on the specified mean model.
+
+<!-- source: https://bibymaths.github.io/noisecov/corrected-covariance.html -->
+
+# Corrected covariance
+
+Let $S_X$ be the unbiased empirical covariance. For independent cells with a common mean,
+
+$$
+\mathbb E[S_X]=\Sigma+\frac1C\sum_{c=1}^C D_c.
+$$
+
+This gives the moment estimator
+
+$$
+\widehat\Sigma_{\mathrm{corrected}}
+=S_X-\frac1C\sum_c D_c.
+$$
+
+When only `sd` is supplied, $D_c$ is diagonal: only diagonal measurement variance is
+subtracted. Off-diagonal covariance is already unbiased under independent zero-mean errors.
+
+## PSD policies
+
+- `none`: return the raw estimator, including scientifically informative negative eigenvalues.
+- `clip`: project onto the PSD cone by eigenvalue clipping. This is Frobenius-nearest without
+  a diagonal constraint.
+- `nearest`: apply Higham-style alternating projections while preserving the feasible,
+  non-negative diagonal.
+
+Clipping can leave a feature with a latent variance of zero, or one that is only rounding
+noise. Its correlations are undefined or meaningless. Use
+`covariance_to_correlation(cov, min_variance=..., invalid="nan")` to mark them.
+`from_anndata` returns NaN correlations for features without positive variance.
+
+An indefinite result may reflect small samples, excessive/noisy supplied error bars, or model
+misspecification. Repair changes the estimator; it does not validate the assumptions.
+
+## Shrinkage
+
+`shrinkage` is an explicit value in `[0, 1]`, toward a diagonal or scaled-identity target.
+Ledoit-Wolf and OAS estimate intensity for an ordinary empirical covariance under their own
+sampling assumptions. Applying those formulas unchanged after heteroscedastic noise
+subtraction is not justified, so `noisecov` does not present an automatic LW/OAS intensity as
+valid here.
+
+## Covariates
+
+If OLS residualization uses residual-maker $M$ and residual degrees of freedom $\nu$, the
+independent-error correction for feature $g$ is
+
+$$
+\nu^{-1}\sum_c M_{cc}\delta_{cg}^2.
+$$
+
+This is implemented rather than simply subtracting the unadjusted average error variance.
+
+<!-- source: https://bibymaths.github.io/noisecov/maximum-likelihood.html -->
+
+# Heteroscedastic maximum likelihood
+
+The dense model minimizes
+
+$$
+-\ell(\mu,\Sigma)=\frac12\sum_c\left[
+\log|\Sigma+D_c|+(x_c-\mu)^\top(\Sigma+D_c)^{-1}(x_c-\mu)
+\right]+\text{constant}.
+$$
+
+`HeteroscedasticGaussianCovariance` uses
+
+$$
+\Sigma=LL^\top+\varepsilon I
+$$
+
+with a positive diagonal in $L$, so every iterate is positive definite. Each
+$\Sigma+D_c$ is factorized by Cholesky decomposition. Quadratic forms and log determinants
+use the inverse of each Cholesky factor and its diagonal. The factorizations are stacked and
+processed in blocks; $\Sigma+D_c$ itself is never inverted directly.
+
+The mean or covariate coefficient matrix is profiled exactly by generalized least squares at
+every covariance proposal. An analytic covariance gradient is then valid by the envelope
+theorem. SciPy L-BFGS-B performs the outer optimization.
+
+```python
+model = HeteroscedasticGaussianCovariance(max_iter=200).fit(X, sd)
+model.covariance_
+model.correlation_
+model.converged_
+model.optimization_result_
+```
+
+Cost is approximately $O(CG^3)$, so this is a moderate-feature method, not a 20,000-gene
+method. Always inspect convergence; `fit` returns the best finite iterate even when the
+optimizer reaches its iteration limit.
+
+<!-- source: https://bibymaths.github.io/noisecov/factor-model.html -->
+
+# Heteroscedastic factor model
+
+For high-dimensional data, `noisecov` models
+
+$$
+\Sigma=LL^\top+\operatorname{diag}(\psi), \qquad K\ll G.
+$$
+
+The full observation model is
+
+$$
+x_c=q_c^\top B+Lf_c+\eta_c+\epsilon_c,
+$$
+
+where $f_c\sim N(0,I)$, $\eta_c\sim N(0,\operatorname{diag}\psi)$, and the known
+$\epsilon_c\sim N(0,D_c)$. The current scalable implementation accepts diagonal $D_c$.
+
+```python
+model = HeteroscedasticFactorAnalysis(n_factors=20).fit(X, sd)
+scores = model.transform(X, sd=sd)
+```
+
+Fitting uses expectation/conditional maximization. The E-step uses the matrix determinant
+lemma and Woodbury form, solving only $K\times K$ systems. Initialization uses a truncated
+SVD and does not form $G\times G$. `loadings_` and `noise_variance_` remain scalable.
+
+`covariance_` is a lazy dense property and checks the configured memory budget before
+allocation. For very large $G$, work with the factor representation directly.
+
+Factor loadings are identifiable only up to rotation; validate their subspace or reconstructed
+covariance, not element-by-element loading signs.
+
+<!-- source: https://bibymaths.github.io/noisecov/correlation.html -->
+
+# Correlation
+
+Latent correlation uses corrected latent variances:
+
+$$
+R_{ij}=\frac{\Sigma_{ij}}{\sqrt{\Sigma_{ii}\Sigma_{jj}}}.
+$$
+
+Independent measurement error does not bias off-diagonal covariance, but it inflates observed
+diagonal variances. Therefore naive correlation divides by denominators that are too large and
+is attenuated toward zero. “No off-diagonal correction” does **not** mean naive correlation is
+unbiased.
+
+`covariance_to_correlation` rejects non-positive latent variances by default. This commonly
+happens in an unrepaired small-sample corrected covariance and should be investigated rather
+than hidden.
+
+<!-- source: https://bibymaths.github.io/noisecov/uncertainty.html -->
+
+# Uncertainty of the latent covariance
+
+Two tools give element-wise uncertainty. Both treat `sd` as known.
+
+```python
+result = nc.bootstrap_covariance(X, sd)  # corrected estimator, nonparametric
+result.standard_error, result.lower, result.upper
+
+model = nc.HeteroscedasticGaussianCovariance().fit(X, sd)
+se = model.covariance_standard_errors(X, sd)  # observed information
+```
+
+`bootstrap_covariance` accepts any estimator through `estimator=`, including an ML fit.
+`covariance_standard_errors` returns NaN with a warning when the estimate is at the boundary
+of the positive-definite cone.
+
+## How well do nominal 95% intervals cover?
+
+Simulated Gaussian data with 5 features, matching the model exactly, with exact `sd`
+(`benchmarks/uncertainty_coverage.py`). Each cell gives the coverage of variances /
+covariances. Information and bootstrap intervals of the corrected estimator use 300 datasets
+(200 resamples); the ML bootstrap uses 100 datasets (100 resamples).
+
+
+| Noise scale, observations | ML, information | Corrected, nonparametric | Corrected, parametric | ML, nonparametric | Datasets with an information interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.7, 100 | 94% / 95% | 92% / 93% | 94% / 95% | 88% / 92% | 92% |
+| 0.7, 500 | 96% / 95% | 94% / 94% | 95% / 94% | 94% / 93% | 100% |
+| 0.7, 2000 | 96% / 95% | 94% / 94% | 94% / 94% | 93% / 93% | 100% |
+| 2, 100 | 94% / 97% | 91% / 93% | 97% / 97% | 92% / 93% | 3% |
+| 2, 500 | 95% / 95% | 93% / 94% | 95% / 96% | 94% / 93% | 29% |
+| 2, 2000 | 95% / 95% | 94% / 94% | 95% / 94% | 93% / 94% | 84% |
+
+
+## Where it is poor
+
+- **Observed-information intervals are often not available when noise is large.** Look at the
+  last column: at noise scale 2 most fits with few observations are at the boundary and get no
+  interval. The coverage shown next to it is only over the datasets that did get one, so it is
+  not the coverage you should expect for an arbitrary dataset.
+- **Nonparametric bootstrap intervals under-cover with few observations**, most clearly for the
+  ML variances at 100 observations. Treat a 95% interval there as narrower than it should be.
+- The parametric bootstrap came closest to 95% in several conditions, but the data here were
+  generated by the model it simulates from. Nothing here tests it under non-Gaussian data.
+
+With 300 datasets, differences of one or two percentage points between entries of the table are
+within simulation noise; the ML bootstrap column is noisier still. Nothing was tested with more
+than 5 features, with misstated `sd`, with full error covariance, with covariates or with
+missing values.
+
+A few ML bootstrap fits emit a SciPy `LinAlgWarning` about an ill-conditioned solve. The cases
+inspected came from a single intermediate optimizer step and the fit converged afterwards; not
+every occurrence was inspected.
+
+<!-- source: https://bibymaths.github.io/noisecov/rank-selection.html -->
+
+# Choosing the number of factors
+
+```python
+choice = nc.select_n_factors(X, sd, range(1, 9))  # 5-fold held-out likelihood
+choice.n_factors, choice.scores
+nc.select_n_factors(X, sd, range(1, 9), method="bic")
+```
+
+If the chosen rank is the largest candidate, extend the grid.
+
+## Simulation with known rank
+
+20 features, a low-rank-plus-diagonal latent covariance, heteroscedastic noise (scale 0.7),
+candidates 1 to 8, 20 seeds per condition (`benchmarks/rank_selection.py`).
+
+
+| True rank, observations | Held-out likelihood: exact | chosen (seeds) | BIC: exact | chosen (seeds) |
+| --- | ---: | ---: | ---: | ---: |
+| 2, 200 | 95% | 2 (19), 3 (1) | 100% | 2 (20) |
+| 2, 1000 | 100% | 2 (20) | 100% | 2 (20) |
+| 2, 5000 | 100% | 2 (20) | 100% | 2 (20) |
+| 4, 200 | 100% | 4 (20) | 100% | 4 (20) |
+| 4, 1000 | 100% | 4 (20) | 100% | 4 (20) |
+| 4, 5000 | 100% | 4 (20) | 100% | 4 (20) |
+| 6, 200 | 95% | 5 (1), 6 (19) | 80% | 5 (4), 6 (16) |
+| 6, 1000 | 100% | 6 (20) | 95% | 5 (1), 6 (19) |
+| 6, 5000 | 95% | 6 (19), 7 (1) | 100% | 6 (20) |
+
+
+BIC's misses were all one factor too few, at rank 6 with the smaller samples. The held-out
+likelihood missed once in each of three conditions, in both directions. With 20 seeds, one seed
+is 5 percentage points.
+
+This is the easy case: the data come from the factor model, the noise is moderate and `sd` is
+exact. It does not show what happens when the latent covariance has no clear low rank, when
+there are weak factors, or when errors are correlated between features. BIC's justification is
+not established for this model (see [theory](theory.md)).
+
+<!-- source: https://bibymaths.github.io/noisecov/missing-values.html -->
+
+# Missing values
+
+By default, NaN anywhere is an error. The maximum likelihood and factor estimators accept
+unmeasured entries of `X` on request:
+
+```python
+model = nc.HeteroscedasticGaussianCovariance(allow_missing=True).fit(X, sd)
+factor = nc.HeteroscedasticFactorAnalysis(5, allow_missing=True).fit(X, sd)
+```
+
+Each observation then contributes the Gaussian density of the features it has:
+
+$$
+x_{c,O_c} \sim \mathcal N\big(\mu_{O_c},\; (\Sigma + D_c)_{O_c O_c}\big).
+$$
+
+`sd` (or `error_cov`) entries for unmeasured values are ignored and may be NaN. `score`,
+`transform` and `covariance_standard_errors` accept the same pattern. Nothing is imputed.
+
+## Limits
+
+- Ignoring the reason a value is missing is justified only when data are **missing at random**
+  ([Rubin, 1976](https://doi.org/10.1093/biomet/63.3.581)). If low values go unmeasured more
+  often, as in much mass-spectrometry data, estimates are biased, and nothing here detects it.
+- With covariates, every mean coefficient must be estimable from each feature's measured
+  rows (for example, a feature measured in only one of two groups is rejected). The dense
+  `score` and `covariance_standard_errors` re-estimate the mean, so the same applies to the
+  data passed to them.
+- Every feature must be measured in at least two observations. Two features never measured
+  together have no information about their covariance; the fit does not warn about this.
+- `corrected_covariance`, `naive_covariance`, `from_anndata`, `bootstrap_covariance` and
+  `select_n_factors` do not accept missing values.
+
+The tests check the likelihood against an explicit sum of per-observation marginal densities,
+and that complete data give the same fit with or without the option.
+
+<!-- source: https://bibymaths.github.io/noisecov/calibration.html -->
+
+# Checking the error bars
+
+Every noise-aware estimator takes `sd` on trust. If you have replicate measurements, compare
+`sd` with how much the replicates actually disagree:
+
+```python
+result = nc.check_sd_calibration(replicates, sd)  # (observations, replicates, features)
+result.sd_scale  # per feature: multiply sd by this to match the replicates
+result.flagged  # chi-square test per feature, Bonferroni corrected
+result.max_abs_noise_correlation
+```
+
+For each observation and feature it computes Cochran's Q
+([Cochran, 1954](https://doi.org/10.2307/3001666)), the weighted sum of squared deviations from
+the replicates' weighted mean. With independent Gaussian errors of the stated size, the sum
+over observations is chi-square with `observations × (replicates − 1)` degrees of freedom.
+
+## What it can detect
+
+- error bars that are too small or too large overall, per feature (`sd_scale`);
+- heavier tails than Gaussian (`fraction_above_1_96`, `fraction_above_3` against 0.050 and
+  0.0027);
+- noise that is correlated between features (`max_abs_noise_correlation`), which the diagonal
+  estimators assume away.
+
+## What it cannot detect
+
+- **Errors shared by all replicates.** A common preparation, batch or calibration error cancels
+  in the differences. If your replicates are re-injections or re-reads of one preparation, the
+  check says nothing about preparation noise.
+- Anything about observations that have no replicates.
+- Error bars that are too large for some observations and too small for others and average out.
+- It cannot separate wrong variances from non-Gaussian errors: both move the statistic.
+
+A p-value only says the data disagree with the stated `sd`. With many observations a practically
+irrelevant difference is flagged, so read `sd_scale` as well. Do not rescale `sd` and then
+report a fit as if the scale had been known in advance.
+
+<!-- source: https://bibymaths.github.io/noisecov/limitations.html -->
+
+# Assumptions and limitations
+
+- Supplied `sd` values must be meaningful measurement standard deviations on the same scale as
+  `X`.
+- Standard deviations alone cannot identify correlated measurement errors.
+- Raw UMI counts are discrete; Gaussian errors are commonly inappropriate without a defensible
+  transformation.
+- Posterior means and SDs from a Bayesian model are not measurements with independent noise.
+  See [why posterior summaries fail](single-cell.md#why-posterior-summaries-fail).
+- Covariance depends on normalization, transformation, filtering, and feature selection.
+- Pooling cell populations produces covariance driven partly by population composition.
+- Batch, donor, condition, cell type, library size, and other covariates can induce apparent
+  correlation. Include an explicit mean model or stratify when appropriate.
+- Noise subtraction can produce an indefinite matrix. PSD repair is regularization, not
+  additional biological information.
+- Covariance does not imply direct interaction or causality. Precision-matrix estimation is a
+  separate problem requiring its own regularization.
+- Treating `sd` as known does not propagate uncertainty in the error bars themselves.
+- The Gaussian latent distribution is a working model. Heavy tails, mixtures, and nonlinear
+  structure can change the estimand and inference.
+- Missing values are supported only when [assumed missing at random](missing-values.md).
+- Factor loadings are rotationally non-identifiable.
+- The factor model needs fewer factors than both features and observations.
+- Error bars much larger than the spread of the data leave the latent covariance
+  unidentified; estimates then sit at their lower bound.
+
+Calibration should be checked with replicates, controls, posterior predictive diagnostics, or
+domain-specific uncertainty validation whenever possible.
+
+<!-- source: https://bibymaths.github.io/noisecov/simulations.html -->
+
+# Simulations and scientific validation
+
+The simulator returns noisy observations, their exact standard deviations, latent draws, and
+known $\Sigma_{\text{true}}$:
+
+```python
+sim = simulate_measurement_error(
+    n_cells=5000,
+    n_features=30,
+    covariance="block",
+    noise="gene_cell",
+    random_state=19,
+)
+```
+
+Available covariance families are block, low-rank, sparse, and diagonal. Noise can vary by
+gene, cell, both, or independently for each cell-feature pair.
+
+The package provides relative Frobenius error, spectral error, correlation RMSE and principal
+subspace angle as metrics; the experiments below report relative Frobenius error and
+correlation RMSE. Recovery tests use tolerances rather than exact equality.
+
+Recovery tests in the test suite use one or a few seeds. The experiments below use many more. All tables are generated from the committed JSON by `benchmarks/render_docs.py`.
+Run each script from a clone of the repository.
+
+## Repeated-seed experiment
+
+1,500 cells, 10 features, block covariance, `gene_cell` noise with `noise_scale=0.9`, seeds
+0 to 99. Script: [`benchmarks/multi_seed.py`](https://github.com/bibymaths/noisecov/blob/main/benchmarks/multi_seed.py); raw output:
+[`multi_seed_metrics.json`](https://github.com/bibymaths/noisecov/blob/main/results/multi_seed_metrics.json).
+
+The block covariance with 10 features has two blocks, so the factor model's rank of 2 is the
+true rank. That favours it; see the sweep below for what happens when the rank is wrong.
+
+
+| Estimator | Rel. Frobenius, median [IQR] | mean ± sd | Correlation RMSE, median [IQR] | mean ± sd | Converged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Naive | 0.362 [0.312, 0.422] | 0.370 ± 0.083 | 0.161 [0.147, 0.176] | 0.161 ± 0.020 | n/a |
+| Corrected | 0.082 [0.073, 0.093] | 0.084 ± 0.015 | 0.040 [0.035, 0.046] | 0.041 ± 0.009 | n/a |
+| ML | 0.072 [0.065, 0.085] | 0.074 ± 0.015 | 0.033 [0.028, 0.037] | 0.033 ± 0.007 | 100% |
+| Factor (rank 2) | 0.071 [0.061, 0.079] | 0.072 ± 0.016 | 0.029 [0.024, 0.033] | 0.030 ± 0.008 | 100% |
+
+
+"Converged" means the optimizer's own stopping criterion was met, not that the fit is at the
+optimum. The same 100 datasets refitted with much tighter tolerances (relative Frobenius
+error, median [IQR]):
+
+
+| Estimator | Demo tolerances | Tight tolerances | Converged (tight) |
+| --- | ---: | ---: | ---: |
+| ML | 0.072 [0.065, 0.085] | 0.072 [0.065, 0.085] | 100% |
+| Factor (rank 2) | 0.071 [0.061, 0.079] | 0.068 [0.060, 0.080] | 100% |
+
+
+The factor model's error moves with the tolerance, so small differences between the maximum
+likelihood and factor rows depend on the stopping rule.
+
+`examples/ground_truth_demo.py` is the single-seed illustration (seed 2026). It is a harder
+draw than typical: all four estimators have a larger error on it than their 100-seed median.
+
+## Scaling and robustness sweep
+
+30 seeds per condition. Script: [`benchmarks/sweep.py`](https://github.com/bibymaths/noisecov/blob/main/benchmarks/sweep.py); raw output:
+[`sweep_metrics.json`](https://github.com/bibymaths/noisecov/blob/main/results/sweep_metrics.json). Unless stated, noise is `gene_cell`
+with `noise_scale=0.9` and the estimators receive the true `sd`. ML and factor fits use
+`tolerance` 1e-6 and 1e-5 with up to 1,000 iterations.
+
+### Where noise-aware estimation wins and loses
+
+- **Correct `sd`, block covariance:** corrected, ML and the factor model with the right rank
+  have lower median Frobenius error than naive in every condition. ML is lower than
+  corrected, or equal when the error bars are all the same.
+- **The factor model depends heavily on the rank.** With rank fixed at 2
+  and a true rank above 2 (G of 25 or more in the block family), it is worse than every other
+  estimator, including naive. `rank = G/5` is the true number of blocks, which a real analysis
+  would not know.
+- **Sparse covariance:** naive has a *lower* correlation RMSE than all noise-aware estimators,
+  although its Frobenius error is several times larger. When true correlations are mostly
+  near zero, the attenuation in naive correlations happens to help.
+- **`sd` overstated by 2x:** this is a loss. The corrected estimator has larger median
+  Frobenius error than naive, and every noise-aware estimator has worse correlation RMSE than
+  naive. The raw corrected matrix was indefinite in every seed. ML and factor still beat naive
+  on Frobenius error.
+- **`sd` understated by 0.5x:** the noise-aware estimators still beat naive on both metrics,
+  but lose most of their advantage.
+- **Few cells:** at C = 200 and G = 25 the raw corrected matrix was indefinite in every seed.
+  That column is then the PSD-clipped estimate, which is a regularized quantity.
+- **No heteroscedasticity (h = 0):** ML and corrected give essentially the same error, as
+  expected when every cell has the same `D`.
+
+In the share-of-seeds tables, estimators that tie are all counted, so a row can exceed 100%.
+At G = 10, rank G/5 is rank 2: the two factor columns are the same fit.
+
+### Features (C = 1500)
+
+
+Relative Frobenius error, median [IQR]:
+
+| Features G (C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | 0.361 [0.303, 0.403] | 0.080 [0.071, 0.091] | 0.069 [0.064, 0.081] | 0.068 [0.060, 0.076] | 0.068 [0.060, 0.076] |
+| 25 | 0.390 [0.345, 0.431] | 0.123 [0.116, 0.129] | 0.111 [0.103, 0.113] | 0.471 [0.469, 0.473] | 0.101 [0.096, 0.108] |
+| 50 | 0.417 [0.385, 0.453] | 0.172 [0.165, 0.180] | 0.154 [0.148, 0.158] | 0.626 [0.626, 0.628] | 0.141 [0.137, 0.147] |
+| 100 | 0.444 [0.426, 0.458] | 0.240 [0.235, 0.247] | 0.216 [0.211, 0.220] | 0.711 [0.710, 0.714] | 0.198 [0.195, 0.202] |
+
+Correlation RMSE, median (n = seeds where it is defined, if not all):
+
+| Features G (C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | 0.162 | 0.039 | 0.033 | 0.029 | 0.029 |
+| 25 | 0.101 | 0.041 | 0.036 | 0.207 | 0.032 |
+| 50 | 0.074 | 0.042 | 0.038 | 0.167 | 0.033 |
+| 100 | 0.055 | 0.042 | 0.038 | 0.124 | 0.034 |
+
+Share of seeds where each estimator had the lowest Frobenius error:
+
+| Features G (C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | 0% | 0% | 43% | 57% | 57% |
+| 25 | 0% | 0% | 0% | 0% | 100% |
+| 50 | 0% | 0% | 0% | 0% | 100% |
+| 100 | 0% | 0% | 0% | 0% | 100% |
+
+Diagnostics:
+
+| Features G (C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 25 | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| 50 | 3.3 | 0.66 | 50% | 100% | 100% | 100% |
+| 100 | 3.3 | 0.67 | 100% | 100% | 100% | 100% |
+
+
+### Cells (G = 25)
+
+
+Relative Frobenius error, median [IQR]:
+
+| Cells C (G = 25) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 200 | 0.488 [0.463, 0.556] | 0.336 [0.306, 0.343] | 0.292 [0.274, 0.311] | 0.519 [0.506, 0.564] | 0.271 [0.255, 0.292] |
+| 500 | 0.432 [0.405, 0.459] | 0.212 [0.190, 0.224] | 0.184 [0.167, 0.201] | 0.486 [0.480, 0.490] | 0.170 [0.152, 0.187] |
+| 1500 | 0.390 [0.345, 0.431] | 0.123 [0.116, 0.129] | 0.111 [0.103, 0.113] | 0.471 [0.469, 0.473] | 0.101 [0.096, 0.108] |
+| 5000 | 0.366 [0.331, 0.405] | 0.066 [0.063, 0.070] | 0.059 [0.055, 0.062] | 0.465 [0.465, 0.466] | 0.057 [0.052, 0.061] |
+
+Correlation RMSE, median (n = seeds where it is defined, if not all):
+
+| Cells C (G = 25) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 200 | 0.121 | 0.108 | 0.098 | 0.214 | 0.089 |
+| 500 | 0.106 | 0.071 | 0.061 | 0.208 | 0.054 |
+| 1500 | 0.101 | 0.041 | 0.036 | 0.207 | 0.032 |
+| 5000 | 0.099 | 0.022 | 0.019 | 0.206 | 0.017 |
+
+Share of seeds where each estimator had the lowest Frobenius error:
+
+| Cells C (G = 25) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 200 | 0% | 0% | 0% | 0% | 100% |
+| 500 | 0% | 0% | 0% | 0% | 100% |
+| 1500 | 0% | 0% | 0% | 0% | 100% |
+| 5000 | 0% | 0% | 23% | 0% | 77% |
+
+Diagnostics:
+
+| Cells C (G = 25) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 200 | 3.3 | 0.67 | 100% | 100% | 100% | 100% |
+| 500 | 3.2 | 0.67 | 67% | 100% | 100% | 100% |
+| 1500 | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| 5000 | 3.2 | 0.67 | 0% | 100% | 100% | 100% |
+
+
+### Strength of heteroscedasticity
+
+The log standard deviation is `h` times a sum of cell, feature and entry effects, and the
+root-mean-square `sd` is held at 0.83. Compare estimators **within** a row. The trend down the
+rows is confounded: with the root-mean-square fixed, a wider spread makes the typical entry much
+less noisy (see the median `sd` column), so the data carry more information at large `h`.
+
+
+Relative Frobenius error, median [IQR]:
+
+| Strength h (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.332 [0.319, 0.345] | 0.079 [0.070, 0.091] | 0.079 [0.070, 0.091] | 0.075 [0.064, 0.089] | 0.075 [0.064, 0.089] |
+| 0.5 | 0.339 [0.334, 0.354] | 0.079 [0.070, 0.090] | 0.076 [0.068, 0.088] | 0.073 [0.064, 0.086] | 0.073 [0.064, 0.086] |
+| 1 | 0.363 [0.353, 0.380] | 0.083 [0.073, 0.095] | 0.071 [0.064, 0.082] | 0.070 [0.060, 0.080] | 0.070 [0.060, 0.080] |
+| 2 | 0.435 [0.411, 0.474] | 0.096 [0.087, 0.117] | 0.065 [0.055, 0.075] | 0.062 [0.052, 0.072] | 0.062 [0.052, 0.072] |
+| 3 | 0.493 [0.452, 0.609] | 0.144 [0.117, 0.188] | 0.072 [0.054, 0.083] | 0.061 [0.050, 0.071] | 0.061 [0.050, 0.071] |
+
+Correlation RMSE, median (n = seeds where it is defined, if not all):
+
+| Strength h (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.167 | 0.037 | 0.037 | 0.033 | 0.033 |
+| 0.5 | 0.166 | 0.039 | 0.035 | 0.031 | 0.031 |
+| 1 | 0.164 | 0.042 | 0.032 | 0.028 | 0.028 |
+| 2 | 0.156 | 0.056 | 0.027 | 0.023 | 0.023 |
+| 3 | 0.150 | 0.079 | 0.042 | 0.021 | 0.021 |
+
+Share of seeds where each estimator had the lowest Frobenius error:
+
+| Strength h (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0% | 0% | 43% | 57% | 57% |
+| 0.5 | 0% | 7% | 30% | 63% | 63% |
+| 1 | 0% | 3% | 33% | 63% | 63% |
+| 2 | 0% | 0% | 53% | 47% | 47% |
+| 3 | 0% | 0% | 33% | 67% | 67% |
+
+Diagnostics:
+
+| Strength h (G = 10, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1.0 | 0.83 | 0% | 100% | 100% | 100% |
+| 0.5 | 1.8 | 0.79 | 0% | 100% | 100% | 100% |
+| 1 | 3.1 | 0.68 | 0% | 100% | 100% | 100% |
+| 2 | 9.8 | 0.38 | 13% | 100% | 100% | 100% |
+| 3 | 30.6 | 0.15 | 60% | 100% | 100% | 100% |
+
+
+### Misspecified `sd`
+
+The data are generated with `sd`; the estimators receive the stated multiple of it.
+
+
+Relative Frobenius error, median [IQR]:
+
+| sd factor (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.5x | 0.361 [0.303, 0.403] | 0.279 [0.234, 0.312] | 0.232 [0.202, 0.260] | 0.242 [0.206, 0.265] | 0.242 [0.206, 0.265] |
+| 1x | 0.361 [0.303, 0.403] | 0.080 [0.071, 0.091] | 0.069 [0.064, 0.081] | 0.068 [0.060, 0.076] | 0.068 [0.060, 0.076] |
+| 2x | 0.361 [0.303, 0.403] | 0.466 [0.402, 0.511] | 0.305 [0.253, 0.331] | 0.314 [0.260, 0.335] | 0.314 [0.260, 0.335] |
+
+Correlation RMSE, median (n = seeds where it is defined, if not all):
+
+| sd factor (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.5x | 0.162 | 0.138 | 0.122 | 0.119 | 0.119 |
+| 1x | 0.162 | 0.039 | 0.033 | 0.029 | 0.029 |
+| 2x | 0.162 | 0.240 | 0.234 | 0.227 | 0.227 |
+
+Share of seeds where each estimator had the lowest Frobenius error:
+
+| sd factor (G = 10, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.5x | 0% | 0% | 100% | 0% | 0% |
+| 1x | 0% | 0% | 43% | 57% | 57% |
+| 2x | 13% | 0% | 83% | 3% | 3% |
+
+Diagnostics:
+
+| sd factor (G = 10, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5x | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 1x | 3.1 | 0.67 | 0% | 100% | 100% | 100% |
+| 2x | 3.1 | 0.67 | 100% | 100% | 100% | 100% |
+
+
+### Latent covariance structure
+
+
+Relative Frobenius error, median [IQR]:
+
+| Latent covariance (G = 25, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| block | 0.390 [0.345, 0.431] | 0.123 [0.116, 0.129] | 0.111 [0.103, 0.113] | 0.471 [0.469, 0.473] | 0.101 [0.096, 0.108] |
+| sparse | 0.812 [0.783, 0.880] | 0.228 [0.214, 0.236] | 0.198 [0.190, 0.205] | 0.213 [0.200, 0.218] | 0.208 [0.201, 0.215] |
+
+Correlation RMSE, median (n = seeds where it is defined, if not all):
+
+| Latent covariance (G = 25, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| block | 0.101 | 0.041 | 0.036 | 0.207 | 0.032 |
+| sparse | 0.031 | 0.045 | 0.040 | 0.043 | 0.042 |
+
+Share of seeds where each estimator had the lowest Frobenius error:
+
+| Latent covariance (G = 25, C = 1500) | Naive | Corrected | ML | Factor (rank 2) | Factor (rank G/5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| block | 0% | 0% | 0% | 0% | 100% |
+| sparse | 0% | 0% | 73% | 20% | 7% |
+
+Diagnostics:
+
+| Latent covariance (G = 25, C = 1500) | sd p90/p10 | median sd | Raw corrected indefinite | ML converged | Factor (rank 2) converged | Factor (rank G/5) converged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| block | 3.2 | 0.66 | 3% | 100% | 100% | 100% |
+| sparse | 3.2 | 0.67 | 0% | 100% | 100% | 100% |
+
+
+### Not covered
+
+Non-Gaussian latent values or errors, correlated errors, covariates, missing values and `sd`
+estimated from replicates are not part of this sweep. The sweep does not measure run time.
+
+<!-- source: https://bibymaths.github.io/noisecov/real-data.html -->
+
+# Real data: replicate proteomics
+
+A test of the estimators on the ProCan-DepMapSanger proteomics replicates
+([Gonçalves et al., 2022](https://doi.org/10.1016/j.ccell.2022.06.010);
+[data record](https://doi.org/10.6084/m9.figshare.19345397)). The figshare record states no
+licence, so this repository holds only the scripts and summary statistics. See
+`data/README.md`.
+
+**In short:** correcting with a per-protein (diagonal) `sd` helped a little. The replicate
+noise is correlated between proteins, and subtracting a full noise covariance helped much more.
+
+## Design
+
+For each cell line with three or more peptide preparations, one run was taken from each of
+three preparations, in random order:
+
+- **r1** is the data the estimators see;
+- **r2 and r3** give the noise model and the reference `Cov(r2, r3)`.
+
+The cell lines are split in two halves. **The noise model for one half is built from the
+r2 − r3 differences of the other half**, and the estimate and reference come from the half
+itself. Every number below is the average of the two directions.
+
+!!! warning "Why the halves matter"
+    With noise and reference taken from the same lines, the noise subtracted from r1 and the
+    noise already absent from the reference are the same quantity and cancel. The error then
+    mostly measures how close the covariance of r1 is to that of r2 and r3, whatever the
+    correction does. An earlier version of this analysis did this and reported full-covariance
+    errors far lower than those below.
+
+Noise that is independent between preparations cancels in the reference. The reference is
+still an estimate from a finite sample, not the truth. Anything that two or three of the
+preparations share counts as signal, including a shared instrument (see below).
+
+Proteins observed in at least 98% of the triples were split by mean intensity into thirds, and
+100 were drawn from each. **Low, mid and high are thirds of these mostly-observed proteins, not
+of the proteome:** dividing all proteins that way was not possible without imputation. Within
+a stratum, cell lines with any missing value were dropped, which is unlikely to be random.
+
+
+| Stratum | Proteins | Cell lines used | Cell lines dropped | Mean log2 intensity | Factor rank chosen (each half) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| low | 100 | 638 | 291 | 5.16 | 20 / 10 |
+| mid | 100 | 744 | 185 | 6.29 | 20 / 20 |
+| high | 100 | 881 | 48 | 7.94 | 30 / 30 |
+
+695 of the 929 cell lines with three preparations have their three runs on three different instruments.
+
+
+## The noise
+
+
+| Noise diagnostic | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Share of protein pairs with noise correlation above 0.2 in size | 32% | 41% | 53% |
+| Same, after permuting cell lines separately per protein | 0% | 0% | 0% |
+| Median noise variance / total variance of the estimation run | 25% | 17% | 18% |
+| Standardised replicate differences: sd | 1.02 | 1.01 | 0.98 |
+| Standardised replicate differences: excess kurtosis | 3.0 | 4.5 | 3.2 |
+| Share beyond 3 (Gaussian: 0.27%) | 1.2% | 1.3% | 1.2% |
+
+
+The scale of the cross-fitted `sd` matches the replicate differences, but two assumptions of
+the diagonal Gaussian model fail: errors are correlated between proteins, and their tails are
+much heavier than Gaussian.
+
+
+The middle row shows values between −6 and 6 only.
+
+## Error against the reference
+
+Lower is better for the first three tables and higher for the fourth; 1 is ideal for the
+trace ratio. Every raw corrected matrix was indefinite, so all corrected estimates are
+eigenvalue-clipped.
+
+
+| Relative Frobenius error | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.284 | 0.245 | 0.192 |
+| Corrected (diagonal) | 0.266 | 0.233 | 0.184 |
+| Corrected, unsmoothed sd | 0.262 | 0.227 | 0.181 |
+| Corrected, per-measurement sd | 0.266 | 0.233 | 0.184 |
+| ML (diagonal) | 0.264 | 0.232 | 0.183 |
+| Factor (diagonal) | 0.272 | 0.237 | 0.184 |
+| Corrected (full noise covariance) | 0.191 | 0.143 | 0.102 |
+| ML (full noise covariance) | 0.190 | 0.146 | 0.103 |
+
+| Relative Frobenius error, off-diagonal only | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.281 | 0.247 | 0.191 |
+| Corrected (diagonal) | 0.277 | 0.244 | 0.189 |
+| Corrected, unsmoothed sd | 0.275 | 0.241 | 0.188 |
+| Corrected, per-measurement sd | 0.277 | 0.244 | 0.189 |
+| ML (diagonal) | 0.275 | 0.243 | 0.189 |
+| Factor (diagonal) | 0.284 | 0.249 | 0.189 |
+| Corrected (full noise covariance) | 0.200 | 0.151 | 0.105 |
+| ML (full noise covariance) | 0.199 | 0.153 | 0.106 |
+
+| Correlation RMSE | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.095 | 0.092 | 0.094 |
+| Corrected (diagonal) | 0.089 | 0.090 | 0.091 |
+| Corrected, unsmoothed sd | 0.088 | 0.087 | 0.087 |
+| Corrected, per-measurement sd | 0.089 | 0.090 | 0.091 |
+| ML (diagonal) | 0.089 | 0.090 | 0.091 |
+| Factor (diagonal) | 0.102 | 0.097 | 0.094 |
+| Corrected (full noise covariance) | 0.071 | 0.058 | 0.051 |
+| ML (full noise covariance) | 0.068 | 0.058 | 0.050 |
+
+| Off-diagonal Spearman | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.962 | 0.959 | 0.967 |
+| Corrected (diagonal) | 0.961 | 0.959 | 0.966 |
+| Corrected, unsmoothed sd | 0.961 | 0.959 | 0.967 |
+| Corrected, per-measurement sd | 0.961 | 0.959 | 0.966 |
+| ML (diagonal) | 0.961 | 0.959 | 0.966 |
+| Factor (diagonal) | 0.957 | 0.957 | 0.965 |
+| Corrected (full noise covariance) | 0.974 | 0.981 | 0.987 |
+| ML (full noise covariance) | 0.976 | 0.981 | 0.987 |
+
+| Trace / reference trace | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 1.311 | 1.245 | 1.214 |
+| Corrected (diagonal) | 1.065 | 1.064 | 1.060 |
+| Corrected, unsmoothed sd | 1.058 | 1.071 | 1.064 |
+| Corrected, per-measurement sd | 1.065 | 1.056 | 1.062 |
+| ML (diagonal) | 1.061 | 1.061 | 1.058 |
+| Factor (diagonal) | 1.026 | 1.043 | 1.048 |
+| Corrected (full noise covariance) | 1.031 | 1.037 | 1.025 |
+| ML (full noise covariance) | 1.049 | 1.052 | 1.041 |
+
+
+### Differences from naive
+
+Bootstrap, 200 resamples of cell lines drawn within each half, with the noise model refitted
+on every resample. Median and 95% interval of the paired difference. Negative is better for
+the first two, positive for Spearman. ML with the full noise covariance was not bootstrapped.
+
+
+| Relative Frobenius error minus naive | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Corrected (diagonal) | -0.017 [-0.019, -0.015] | -0.011 [-0.013, -0.010] | -0.007 [-0.008, -0.006] |
+| Corrected, unsmoothed sd | -0.020 [-0.023, -0.018] | -0.016 [-0.018, -0.014] | -0.010 [-0.011, -0.008] |
+| Corrected, per-measurement sd | -0.017 [-0.019, -0.015] | -0.011 [-0.013, -0.010] | -0.007 [-0.008, -0.006] |
+| ML (diagonal) | -0.019 [-0.021, -0.016] | -0.012 [-0.014, -0.011] | -0.008 [-0.009, -0.007] |
+| Factor (diagonal) | -0.011 [-0.014, -0.008] | -0.007 [-0.009, -0.005] | -0.007 [-0.008, -0.006] |
+| Corrected (full noise covariance) | -0.074 [-0.096, -0.054] | -0.081 [-0.109, -0.056] | -0.075 [-0.093, -0.050] |
+
+| Correlation RMSE minus naive | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Corrected (diagonal) | -0.005 [-0.009, -0.002] | -0.003 [-0.005, +0.000] | -0.003 [-0.006, +0.000] |
+| Corrected, unsmoothed sd | -0.006 [-0.010, -0.002] | -0.004 [-0.007, -0.001] | -0.006 [-0.009, -0.003] |
+| Corrected, per-measurement sd | -0.005 [-0.009, -0.002] | -0.002 [-0.005, +0.001] | -0.003 [-0.006, +0.000] |
+| ML (diagonal) | -0.005 [-0.009, -0.001] | -0.003 [-0.005, +0.000] | -0.003 [-0.006, +0.000] |
+| Factor (diagonal) | +0.008 [+0.002, +0.014] | +0.005 [+0.002, +0.009] | +0.000 [-0.003, +0.004] |
+| Corrected (full noise covariance) | -0.016 [-0.023, -0.011] | -0.024 [-0.031, -0.014] | -0.034 [-0.041, -0.023] |
+
+| Off-diagonal Spearman minus naive | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Corrected (diagonal) | +0.000 [-0.001, +0.001] | +0.000 [-0.000, +0.001] | -0.001 [-0.001, -0.000] |
+| Corrected, unsmoothed sd | +0.000 [-0.001, +0.001] | +0.000 [-0.000, +0.001] | -0.000 [-0.001, +0.000] |
+| Corrected, per-measurement sd | +0.000 [-0.001, +0.001] | +0.000 [-0.000, +0.001] | -0.001 [-0.001, -0.000] |
+| ML (diagonal) | +0.000 [-0.001, +0.001] | +0.000 [-0.000, +0.001] | -0.001 [-0.001, -0.000] |
+| Factor (diagonal) | -0.004 [-0.006, -0.003] | -0.002 [-0.003, -0.001] | -0.001 [-0.002, -0.001] |
+| Corrected (full noise covariance) | +0.010 [+0.004, +0.018] | +0.018 [+0.009, +0.028] | +0.018 [+0.011, +0.026] |
+
+
+
+## Checks
+
+The disjoint halves replaced the original design after a review. The instrument restriction,
+the ranks above 30 and the repeated permutations were also added after seeing results.
+
+### Runs on three different instruments
+
+r2 and r3 can come from the same instrument, whose effect then counts as signal in the
+reference, and r1 can share an instrument with either. Here the evaluation is restricted to
+cell lines whose three runs come from three different instruments. Fewer lines are used, so
+the errors are not comparable in size with the tables above; compare the estimators within
+this table. Their order is the same as above: the full noise covariance has lower Frobenius
+error and correlation RMSE than the diagonal correction, which is lower than naive.
+
+
+| Stratum | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Cell lines used | 462 | 553 | 655 |
+
+| Relative Frobenius error | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.355 | 0.303 | 0.237 |
+| Corrected (diagonal) | 0.334 | 0.290 | 0.228 |
+| Corrected, unsmoothed sd | 0.330 | 0.284 | 0.225 |
+| Corrected, per-measurement sd | 0.335 | 0.290 | 0.228 |
+| ML (diagonal) | 0.332 | 0.288 | 0.227 |
+| Factor (diagonal) | 0.339 | 0.293 | 0.228 |
+| Corrected (full noise covariance) | 0.243 | 0.183 | 0.141 |
+
+| Correlation RMSE | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.113 | 0.112 | 0.108 |
+| Corrected (diagonal) | 0.108 | 0.109 | 0.105 |
+| Corrected, unsmoothed sd | 0.107 | 0.107 | 0.102 |
+| Corrected, per-measurement sd | 0.108 | 0.110 | 0.105 |
+| ML (diagonal) | 0.108 | 0.109 | 0.105 |
+| Factor (diagonal) | 0.120 | 0.116 | 0.108 |
+| Corrected (full noise covariance) | 0.086 | 0.076 | 0.065 |
+
+| Off-diagonal Spearman | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Naive | 0.944 | 0.939 | 0.954 |
+| Corrected (diagonal) | 0.944 | 0.939 | 0.953 |
+| Corrected, unsmoothed sd | 0.944 | 0.940 | 0.954 |
+| Corrected, per-measurement sd | 0.944 | 0.939 | 0.953 |
+| ML (diagonal) | 0.944 | 0.939 | 0.953 |
+| Factor (diagonal) | 0.939 | 0.937 | 0.953 |
+| Corrected (full noise covariance) | 0.962 | 0.969 | 0.979 |
+
+
+### Other draws of proteins and replicates
+
+Two more random draws of proteins and replicate runs give different error sizes and the same
+order of Frobenius error: naive, diagonal, full noise covariance.
+
+
+| Relative Frobenius error | low, seed 0 | low, seed 1 | low, seed 2 | mid, seed 0 | mid, seed 1 | mid, seed 2 | high, seed 0 | high, seed 1 | high, seed 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Naive | 0.284 | 0.224 | 0.311 | 0.245 | 0.218 | 0.211 | 0.192 | 0.159 | 0.197 |
+| Corrected (diagonal) | 0.266 | 0.207 | 0.291 | 0.233 | 0.209 | 0.202 | 0.184 | 0.152 | 0.191 |
+| Corrected (full noise covariance) | 0.191 | 0.168 | 0.198 | 0.143 | 0.133 | 0.123 | 0.102 | 0.095 | 0.105 |
+
+
+### Wrong scale of `sd`
+
+The noise estimates were halved or doubled.
+
+
+| sd used | Estimator | low: Frobenius / corr. RMSE | mid: Frobenius / corr. RMSE | high: Frobenius / corr. RMSE |
+| --- | ---: | ---: | ---: | ---: |
+| 0.5x | Naive | 0.284 / 0.095 | 0.245 / 0.092 | 0.192 / 0.094 |
+| 0.5x | Corrected (diagonal) | 0.278 / 0.088 | 0.241 / 0.087 | 0.189 / 0.088 |
+| 0.5x | Corrected (full noise covariance) | 0.247 / 0.085 | 0.208 / 0.081 | 0.160 / 0.080 |
+| 1x | Naive | 0.284 / 0.095 | 0.245 / 0.092 | 0.192 / 0.094 |
+| 1x | Corrected (diagonal) | 0.266 / 0.089 | 0.233 / 0.090 | 0.184 / 0.091 |
+| 1x | Corrected (full noise covariance) | 0.191 / 0.071 | 0.143 / 0.058 | 0.102 / 0.051 |
+| 2x | Naive | 0.284 / 0.095 | 0.245 / 0.092 | 0.192 / 0.094 |
+| 2x | Corrected (diagonal) | 0.264 / 0.171 | 0.231 / 0.160 | 0.180 / 0.144 |
+| 2x | Corrected (full noise covariance) | 0.321 / 0.157 | 0.230 / 0.136 | 0.220 / 0.152 |
+
+
+Doubling `sd` made the correlation RMSE of the corrected estimators much worse than doing
+nothing. For the diagonal correction the Frobenius error did not show this. With `sd` halved,
+the corrected estimators still beat naive, but the full noise covariance lost much of its gain.
+
+### Number of factors
+
+Held-out likelihood on all cell lines:
+
+
+| Rank: held-out log likelihood | low | mid | high |
+| --- | ---: | ---: | ---: |
+| 2 | -79.02 | -86.33 | -78.16 |
+| 5 | -69.43 | -76.34 | -65.62 |
+| 10 | -66.30 | -72.68 | -60.22 |
+| 20 | -65.01 | -70.43 | -57.51 |
+| 30 | -64.99 | -70.05 | -56.38 |
+| 45 | -65.17 | -70.20 | -56.18 |
+| 60 | -64.81 | -70.13 | -55.89 |
+
+
+The primary analysis chose the rank on each half from a grid up to 30, and picked its largest
+or second largest value. Beyond 30 the likelihood changed little. These data do not identify a
+small number of factors.
+
+### Permuted reference
+
+
+| Median [2.5%, 97.5%] | low | mid | high |
+| --- | ---: | ---: | ---: |
+| Reference, off-diagonal RMS covariance | 0.104 | 0.142 | 0.201 |
+| Permuted reference, same | 0.012 [0.011, 0.015] | 0.014 [0.013, 0.018] | 0.014 [0.012, 0.020] |
+| Naive correlations against permuted reference, Spearman | -0.019 [-0.516, 0.497] | 0.004 [-0.471, 0.490] | -0.012 [-0.558, 0.577] |
+
+
+Shuffling cell lines in r3 removes most of the reference covariance, as it should. The rank
+correlation of the naive estimate with a shuffled reference varies widely from one shuffle to
+the next, so a single shuffle is not a useful control for Spearman.
+
+## What this shows
+
+- A diagonal correction with `sd` from other cell lines reduced the Frobenius error by a
+  small amount in all three strata, mostly through the variances (compare the off-diagonal
+  table and the trace ratio).
+- It changed correlations little. With the smoothed `sd`, the bootstrap interval for
+  correlation RMSE excludes zero only in the low stratum, and Spearman did not improve. The
+  unsmoothed, per-protein `sd` did somewhat better on correlation RMSE.
+- ML with a diagonal `sd` gave nearly the same result as the moment correction. The factor
+  model was worse than naive on correlation RMSE in the low and mid strata.
+- A full noise covariance, pooled from the replicates of other cell lines, reduced the error
+  much more.
+
+## What this does not show
+
+- That correcting is safe without good error estimates. Here they came from replicates.
+- Anything about other datasets, instruments, acquisition methods or preprocessing.
+- Performance when values are missing: incomplete lines and poorly observed proteins were
+  removed.
+- Accuracy against a true covariance. The reference is a noisy estimate from the same study.
+- That you need this package when every sample has replicates. The cross-covariance of two
+  replicates, used here as the reference, then estimates the latent covariance directly.
+- How large the gain would be if the diagonal estimators' assumptions held. They did not: see
+  the noise table. The package does not estimate a full noise covariance; you supply it as
+  `error_cov`.
+
+## Reproduce
+
+```bash
+uv run python scripts/download_procan.py
+uv run --extra examples python examples/real_data/procan_analysis.py    # hours
+uv run --extra examples python examples/real_data/procan_supplement.py
+uv run --extra examples python examples/real_data/procan_figures.py
+uv run python examples/real_data/procan_tables.py
+```
+
+<!-- source: https://bibymaths.github.io/noisecov/scaling.html -->
+
+# Scaling and benchmarks
+
+| Operation | Time | Main additional memory |
+|---|---:|---:|
+| Naive/corrected covariance | $O(CG^2)$ | $O(G^2)$ |
+| Eigenvalue PSD repair | $O(G^3)$ | $O(G^2)$ |
+| Dense heteroscedastic MLE | $O(ICG^3)$ | $O(CG^2)$ in the current profiler |
+| Factor ECM | roughly $O(ICGK^2)$ | $O(CG+CK^2+GK)$ |
+
+$I$ is the number of iterations and $K\ll G$. The dense likelihood is intentionally
+limited to moderate $G$. The factor estimator initializes with truncated SVD and keeps its
+covariance factored until `covariance_` is requested.
+
+`benchmarks/benchmark_estimators.py` defines representative cases at `(1000, 50)`,
+`(5000, 100)`, and `(10000, 500)`. It omits dense MLE when the requested dimension would be
+misleading or infeasible. Runtime depends strongly on BLAS, CPU, and the distribution of error
+bars, so benchmark results are generated locally rather than advertised as universal numbers.
+
+## Dense ML: vectorised objective
+
+The objective and gradient were changed from a Python loop over observations to stacked
+NumPy factorizations. Timed on an Intel i7-6700, before (commit `40c64bd`) and after, with
+`benchmarks/benchmark_estimators.py --mle`. The objective is the median of five evaluations.
+Outputs agree with the frozen fixtures, and both versions took the same number of iterations.
+
+One BLAS thread:
+
+
+| Cells, features | Objective before (s) | Objective after (s) | 10-iteration fit before / after (s) | Peak traced MiB before / after |
+| --- | ---: | ---: | ---: | ---: |
+| 300, 15 | 0.0261 | 0.0049 | 0.34 / 0.05 | 1 / 3 |
+| 1500, 10 | 0.1191 | 0.0094 | 1.08 / 0.09 | 3 / 6 |
+| 1500, 25 | 0.1510 | 0.0403 | 1.88 / 0.55 | 16 / 36 |
+| 1500, 50 | 0.2586 | 0.1509 | 3.03 / 1.85 | 60 / 144 |
+| 1500, 100 | 0.6291 | 0.6478 | 7.52 / 7.77 | 235 / 246 |
+
+
+Default BLAS threads:
+
+
+| Cells, features | Objective before (s) | Objective after (s) | 10-iteration fit before / after (s) | Peak traced MiB before / after |
+| --- | ---: | ---: | ---: | ---: |
+| 300, 15 | 0.0271 | 0.0043 | 0.40 / 0.07 | 1 / 3 |
+| 1500, 10 | 0.1222 | 0.0140 | 1.16 / 0.11 | 3 / 6 |
+| 1500, 25 | 0.1569 | 0.0405 | 2.07 / 0.66 | 16 / 36 |
+| 1500, 50 | 0.3242 | 0.1626 | 4.29 / 2.06 | 60 / 144 |
+| 1500, 100 | 0.8308 | 0.6375 | 10.19 / 8.43 | 235 / 246 |
+
+
+- The speed-up is large when the number of features is small, where Python overhead dominated.
+- It shrinks as G grows and is essentially absent at G = 100 with one thread: we expect the time there to be
+  spent mostly inside LAPACK either way, though this was not profiled.
+- Peak traced memory is **higher** after the change at most sizes. `tracemalloc` does not
+  necessarily see allocations made inside compiled libraries, so read it as indicative only.
+
+These are single runs on one machine, apart from the repeated objective evaluations.
+
+<!-- source: https://bibymaths.github.io/noisecov/theory.html -->
+
+# Theory: what is established and what is not
+
+## Model
+
+For observations $c = 1,\dots,C$, independently,
+
+$$
+z_c \sim \mathcal N(B^\top q_c, \Sigma), \qquad x_c \mid z_c \sim \mathcal N(z_c, D_c),
+$$
+
+with $D_c$ known and independent of $z_c$. Without covariates $q_c = 1$.
+
+## Derived here or standard
+
+### The corrected estimator is unbiased before any repair
+
+This needs less than the Gaussian model: observations independent, a common mean,
+$\operatorname{Cov}(x_c) = \Sigma + D_c$, and $D_c$ fixed. Then
+
+$$
+\mathbb E\Big[\sum_c (x_c - \bar x)(x_c - \bar x)^\top\Big]
+= \Big(1 - \tfrac1C\Big) \sum_c (\Sigma + D_c),
+$$
+
+so the unbiased sample covariance $S_X$ has $\mathbb E[S_X] = \Sigma + \frac1C\sum_c D_c$, and
+$S_X - \frac1C\sum_c D_c$ has expectation $\Sigma$.
+
+With covariates, let $M = I - Q(Q^\top Q)^{-1}Q^\top$, $R = MX$ and $\nu = C - \operatorname{rank}(Q)$.
+Then $\mathbb E[R^\top R] = \nu\Sigma + \sum_c M_{cc} D_c$, which gives the leverage-weighted
+correction the package uses.
+
+Unbiasedness does **not** survive:
+
+- **PSD repair or shrinkage.** With one feature, clipping returns $\max(S_X - \bar D, 0)$,
+  whose expectation exceeds $\Sigma$ whenever $S_X - \bar D$ can be negative.
+- **Wrong or data-dependent error bars.** If the supplied $D_c$ differ from the true ones, the
+  bias is the average difference. Estimated error bars keep the result unbiased only if they
+  are unbiased and independent of $X$.
+
+### The marginal likelihood
+
+Adding independent Gaussians gives $x_c \sim \mathcal N(B^\top q_c, \Sigma + D_c)$, so
+
+$$
+\ell(B,\Sigma) = -\frac12 \sum_c \Big[ G\log 2\pi + \log|\Sigma + D_c|
++ (x_c - B^\top q_c)^\top (\Sigma + D_c)^{-1} (x_c - B^\top q_c) \Big].
+$$
+
+For fixed $\Sigma$ the maximizer in $B$ is the generalized least squares solution.
+
+### Loadings are not identifiable
+
+For any orthogonal $R$, $(LR)(LR)^\top = LL^\top$. The likelihood depends on $L$ only through
+$LL^\top$, so loadings and factor scores are determined at most up to rotation.
+
+### The factor fit is an ECM algorithm
+
+Treating the factors as missing data, each iteration maximizes the expected complete-data log
+likelihood first over the loadings and mean coefficients and then over the uniquenesses. By the
+general ECM result ([Meng and Rubin, 1993](https://doi.org/10.1093/biomet/80.2.267); EM:
+[Dempster, Laird and Rubin, 1977](https://doi.org/10.1111/j.2517-6161.1977.tb01600.x)) exact
+conditional maximization does not decrease the likelihood. The uniqueness step here is a
+bounded numerical search with a floor, so this holds up to its tolerance and bounds.
+
+### Missing values
+
+With `allow_missing=True` each observation contributes the Gaussian density of its observed
+entries. Ignoring why entries are missing is justified when they are missing at random in the
+sense of [Rubin (1976)](https://doi.org/10.1093/biomet/63.3.581). Intensity-dependent dropout,
+common in mass spectrometry, is not of that kind.
+
+## Not established here
+
+No claim is made about the following; none has been derived or cited for this setting.
+
+- Consistency, asymptotic normality or efficiency of the maximum likelihood estimator when
+  every observation has a different $D_c$.
+- That L-BFGS-B or ECM finds the global maximum. `converged_` reports the stopping rule only.
+- Uniqueness of the split of $\Sigma$ into $LL^\top$ and $\operatorname{diag}(\psi)$.
+- Validity of the bootstrap or of observed-information standard errors. They are checked
+  numerically in [uncertainty](uncertainty.md), within the conditions simulated there.
+- That BIC selects the number of factors consistently. See [rank selection](rank-selection.md)
+  for simulation results.
+
+The papers cited were checked to exist with these titles, years and DOIs; the statements above
+use their standard results and the papers were not re-read for this note.
+
+<!-- source: https://bibymaths.github.io/noisecov/existing-tools.html -->
+
+# Existing tools and dependency decisions
+
+Investigation date: **2026-09-23**. The question used for this audit was narrow: can the tool
+estimate one latent feature covariance when every observation has a different, known
+feature-level measurement variance (D_c)?
+
+Descriptions of external tools were written on the investigation date and have not all been
+re-verified. JAXopt's maintenance notice was re-checked on 2026-12-14.
+
+## Numerical and statistical foundations
+
+| Tool | Reusable capability | Why it does not solve the full problem | Decision |
+|---|---|---|---|
+| [NumPy](https://numpy.org/doc/stable/reference/generated/numpy.cov.html) | Arrays, empirical covariance, eigendecomposition, batched solves and simulation | `numpy.cov` has observation/frequency weights, not a known matrix (D_c) to subtract or include in a likelihood | Required core dependency |
+| [SciPy](https://docs.scipy.org/doc/scipy/reference/linalg.html) | Cholesky factors/solves, L-BFGS-B, bounded scalar optimization, sparse truncated SVD | Supplies algorithms, not the heteroscedastic covariance model or its profiled likelihood | Required core dependency; all dense optimization and factor initialization use it |
+| [scikit-learn covariance](https://scikit-learn.org/stable/modules/covariance.html) | Empirical covariance, explicit shrinkage, Ledoit-Wolf, OAS and sparse precision estimators | LW/OAS intensities assume an ordinary empirical covariance. They are not automatically valid after subtracting unequal known errors | Not required. `noisecov` exposes explicit shrinkage and documents why intensity is user controlled |
+| [scikit-learn FactorAnalysis](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.FactorAnalysis.html) | Mature homoscedastic-observation factor analysis API and likelihood | Estimates one feature-specific uniqueness shared across samples; it cannot add the known cell × feature variance `sd**2` to that uniqueness | Not required; the model structure is different |
+| [statsmodels](https://www.statsmodels.org/dev/generated/statsmodels.stats.correlation_tools.cov_nearest.html) | `cov_nearest` and correlation-matrix repair | Does not estimate latent covariance with known (D_c). Pulling the full dependency only for one repair function would enlarge the core install | Not required. The package implements documented Higham-style alternating projections using NumPy eigensolvers |
+
+`LedoitWolf` and `OAS` remain useful comparators for ordinary noisy observations, not drop-in
+estimators of the corrected target.
+
+## scverse
+
+| Tool | Reusable capability | Boundary | Decision |
+|---|---|---|---|
+| [AnnData](https://anndata.readthedocs.io/en/stable/generated/anndata.AnnData.html) | Axis-aligned `X`, `layers`, `varm`, and `varp`; H5AD I/O | A container, not an uncertainty-aware estimator | Optional `anndata` extra and the primary single-cell interface |
+| [Scanpy](https://scanpy.readthedocs.io/en/stable/generated/scanpy.pp.pca.html) | Filtering, highly-variable-gene selection, standard PCA and public example datasets | Standard PCA/covariance does not consume per-cell/per-gene Gaussian error bars | Notebook/development group only, not imported by the package |
+| [scvi-tools](https://docs.scvi-tools.org/en/stable/api/reference/scvi.model.base.RNASeqMixin.html) | Count-level generative models, posterior and posterior-predictive samples | scVI does not directly solve the supplied-(x,delta) covariance problem. Posterior uncertainty, count noise and this project's Gaussian observation error are distinct | Optional `scvi` extra. Its posterior summaries are [not valid input](single-cell.md#why-posterior-summaries-fail) for the noise-aware estimators |
+
+The core package intentionally does not depend on Scanpy or scvi-tools.
+
+## Probabilistic programming and autodiff
+
+| Tool | What it provides | Decision |
+|---|---|---|
+| [PyMC](https://www.pymc.io/projects/docs/en/stable/api/distributions/generated/pymc.MvNormal.html) | Bayesian multivariate normals, LKJ/Cholesky covariance priors and posterior inference | Excellent for a user who needs a prior and uncertainty over (Sigma), but too heavy for the deterministic core and not a ready-made (D_c)-aware estimator |
+| [NumPyro](https://num.pyro.ai/en/stable/distributions.html) | JAX-backed multivariate distributions, NUTS/SVI and Cholesky parameterizations | Same modeling opportunity as PyMC; not needed for the requested frequentist estimators |
+| [JAX](https://docs.jax.dev/en/latest/automatic-differentiation.html) | Automatic differentiation, batched linear algebra and accelerator execution | Would duplicate the required NumPy array/backend surface. The dense model has a tractable analytic gradient, while the factor ECM has closed-form loading updates and a bounded scalar search for each uniqueness | Not a dependency in 0.1 |
+| [JAXopt](https://github.com/google/jaxopt) | Historically provided JAX optimization wrappers | Its repository states that it is no longer maintained or developed | Rejected as a dependency |
+
+The dense MLE uses an analytic gradient with SciPy L-BFGS-B. This keeps NumPy/AnnData
+interoperability direct and avoids requiring accelerator-specific wheels.
+
+## Specialized implementations found
+
+- [HePPCAT.jl](https://github.com/dahong67/HePPCAT.jl) is a Julia implementation of
+  probabilistic PCA for samples with heterogeneous quality. Its noise model is not the known
+  element-wise (C\times G) variance used here, and it is not a Python dependency.
+- [ALPCAH](https://github.com/javiersc1/ALPCAH) addresses sample-wise heteroscedastic subspace
+  learning and estimates sample noise; it does not expose this known cell-feature error model.
+- [empca](https://github.com/sbailey/empca) implements weighted expectation-maximization PCA for
+  noisy/missing entries. It is useful prior art, but does not provide the complete covariance,
+  uniqueness, covariate, AnnData, PSD and likelihood API required here.
+- We are not aware of a composable Python package for dense covariance maximum likelihood with a
+  separate known diagonal (D_c) per observation. This is not the result of an exhaustive search.
+
+The custom code is limited to the model-specific objective/gradient, leverage-aware moment
+correction, and heteroscedastic factor ECM. Standard eigendecomposition, Cholesky solves,
+optimization, truncated SVD and storage are delegated to NumPy, SciPy and AnnData.
+
+## Name audit
+
+The PyPI JSON endpoint for `noisecov` returned 404 on 2026-12-14. Availability must be rechecked
+immediately before publication because names can be claimed at any time.
+
+# API reference
+
+## noisecov.AnnDataCovarianceResult(covariance: FloatArray | None, correlation: FloatArray | None, genes: NDArray[np.str_], method: str, model: Any | None = None, loadings: FloatArray | None = None, adata: Any | None = None)
+
+Result of an AnnData covariance workflow.
+
+## noisecov.BootstrapResult(estimate: FloatArray, standard_error: FloatArray, lower: FloatArray, upper: FloatArray, resamples: FloatArray)
+
+Point estimate with element-wise bootstrap standard errors and intervals.
+
+## noisecov.CalibrationResult(sd_scale: FloatArray, p_value: FloatArray, flagged: NDArray[np.bool_], fraction_above_1_96: float, fraction_above_3: float, max_abs_noise_correlation: float)
+
+Per-feature and pooled calibration of the standard deviations.
+
+Attributes
+----------
+sd_scale
+    Per feature, the factor by which the supplied ``sd`` would have to be multiplied
+    to match the spread between replicates. One means consistent.
+p_value
+    Two-sided chi-square p-value per feature, not corrected for multiple features.
+flagged
+    ``p_value < alpha / n_features`` (Bonferroni).
+fraction_above_1_96, fraction_above_3
+    Tail fractions of standardized differences between the first two replicates,
+    pooled over features. Gaussian values are 0.050 and 0.0027.
+max_abs_noise_correlation
+    Largest absolute correlation between features of those standardized differences.
+    Large values contradict the assumption of independent errors. It is a maximum
+    over all pairs, so it grows with the number of features by chance.
+
+## noisecov.HeteroscedasticFactorAnalysis(n_factors: int = 10, *, max_iter: int = 200, tolerance: float = 1e-05, min_noise_variance: float = 1e-06, fit_intercept: bool = True, random_state: int = 0, max_dense_bytes: int = 536870912, verbose: bool = False, allow_missing: bool = False) -> None
+
+Low-rank latent covariance with known element-wise measurement errors.
+
+The model is
+
+``x_c = q_c B + L f_c + eta_c + epsilon_c``
+
+with ``f_c ~ N(0, I)``, ``eta_c ~ N(0, diag(psi))`` and known
+``epsilon_c ~ N(0, diag(sd[c] ** 2))``. Consequently the latent covariance
+is ``L @ L.T + diag(psi)``. Fitting uses an expectation/conditional-
+maximization algorithm and only solves ``n_factors x n_factors`` systems
+in the E-step.
+
+### HeteroscedasticFactorAnalysis.fit(self, X: ArrayLike, sd: ArrayLike, *, covariates: ArrayLike | None = None) -> HeteroscedasticFactorAnalysis
+
+Fit the factor model to cells-by-features measurements and errors.
+
+### HeteroscedasticFactorAnalysis.score(self, X: ArrayLike, sd: ArrayLike, *, covariates: ArrayLike | None = None) -> float
+
+Return the mean log likelihood of observations under the fitted model.
+
+The fitted mean-model coefficients are used unchanged, so this is a true
+held-out score for observations that were not used in fitting. (The dense
+model's ``score`` instead re-estimates the coefficients on the scored data.)
+
+### HeteroscedasticFactorAnalysis.transform(self, X: ArrayLike, *, sd: ArrayLike, covariates: ArrayLike | None = None) -> FloatArray
+
+Return posterior factor means for new observations.
+
+### HeteroscedasticFactorAnalysis.get_params(self, deep: bool = True) -> dict[str, Any]
+
+Return constructor parameters for estimator interoperability.
+
+## noisecov.HeteroscedasticGaussianCovariance(*, max_iter: int = 200, tolerance: float = 1e-07, min_variance: float = 1e-08, fit_intercept: bool = True, max_dense_bytes: int = 536870912, verbose: bool = False, allow_missing: bool = False) -> None
+
+Estimate a dense latent covariance under known observation errors.
+
+The fitted model is
+
+``x_c ~ Normal(q_c @ B, Sigma + D_c)``,
+
+where ``D_c`` is known and ``Sigma`` is parameterized as
+``L @ L.T + min_variance * I``. For each proposed ``Sigma``, the mean-model
+coefficients ``B`` are profiled exactly by generalized least squares.
+
+Parameters
+----------
+max_iter
+    Maximum L-BFGS-B iterations.
+tolerance
+    Optimization tolerance.
+min_variance
+    Non-negative numerical floor added to the latent covariance.
+fit_intercept
+    Include an intercept in the mean model.
+max_dense_bytes
+    Guard for dense intermediate allocations.
+verbose
+    Pass optimizer progress to SciPy.
+allow_missing
+    Treat NaN entries of ``X`` as not measured. Each observation then contributes the
+    marginal density of its measured features, and ``sd`` or ``error_cov`` entries
+    for unmeasured values are ignored. This assumes values are missing at random.
+
+### HeteroscedasticGaussianCovariance.fit(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None, initial_covariance: ArrayLike | None = None) -> HeteroscedasticGaussianCovariance
+
+Fit the heteroscedastic marginal likelihood.
+
+Supply exactly one of ``sd`` or ``error_cov``. Full measurement-error
+covariance is supported for moderate feature counts.
+
+### HeteroscedasticGaussianCovariance.covariance_standard_errors(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None) -> FloatArray
+
+Standard errors of ``covariance_`` from the observed information.
+
+Pass the data used in :meth:`fit`. The information is computed for the free
+entries of ``Sigma`` with the mean-model coefficients profiled out.
+
+The values are large-sample approximations that treat ``sd`` as known. When the
+estimate lies at or near the boundary of the positive-definite cone they do not
+apply; a ``RuntimeWarning`` is issued and NaN is returned.
+
+### HeteroscedasticGaussianCovariance.score(self, X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None) -> float
+
+Return mean log likelihood under the fitted covariance.
+
+Mean-model coefficients are re-profiled for the supplied dataset.
+
+### HeteroscedasticGaussianCovariance.get_params(self, deep: bool = True) -> dict[str, Any]
+
+Return constructor parameters for estimator interoperability.
+
+## noisecov.RankSelection(n_factors: int, scores: dict[int, float], method: str)
+
+The chosen rank and the criterion value of every candidate.
+
+For ``method="cv"`` the score is the mean held-out log likelihood (higher is
+better); for ``method="bic"`` it is BIC (lower is better).
+
+## noisecov.ResidualizationResult(residuals: FloatArray, fitted: FloatArray, coefficients: FloatArray, design_matrix: FloatArray, leverage: FloatArray, rank: int, residual_degrees_of_freedom: int)
+
+Output of an ordinary least-squares mean model.
+
+## noisecov.SimulationResult(X: FloatArray, sd: FloatArray, Z_true: FloatArray, Sigma_true: FloatArray, mean_true: FloatArray, metadata: dict[str, object])
+
+A synthetic measurement-error dataset with known ground truth.
+
+## noisecov.bootstrap_covariance(X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, estimator: Callable[..., ArrayLike] = corrected_covariance, method: Literal['nonparametric', 'parametric'] = 'nonparametric', n_resamples: int = 200, level: float = 0.95, random_state: int = 0) -> BootstrapResult
+
+Bootstrap a latent covariance estimator.
+
+Parameters
+----------
+X, sd, error_cov
+    As for the estimators; supply exactly one of ``sd`` or ``error_cov``.
+estimator
+    Called as ``estimator(X, sd)`` or ``estimator(X, error_cov=error_cov)`` and
+    returning a ``(G, G)`` matrix. For maximum likelihood use
+    ``lambda X, sd: HeteroscedasticGaussianCovariance().fit(X, sd).covariance_``.
+method
+    ``"nonparametric"`` resamples observations together with their errors.
+    ``"parametric"`` keeps each observation's error covariance and simulates from
+    the Gaussian model with a common mean and the PSD-clipped point estimate.
+level
+    Coverage targeted by the percentile interval. Actual coverage can be lower; see
+    ``docs/uncertainty.md``.
+
+Notes
+-----
+Both methods treat ``sd`` as known, so they do not include uncertainty in the error
+bars. Neither supports covariates.
+
+## noisecov.check_sd_calibration(replicates: ArrayLike, sd: ArrayLike, *, alpha: float = 0.01) -> CalibrationResult
+
+Compare supplied standard deviations with the disagreement between replicates.
+
+Under ``x_crg = z_cg + e_crg`` with independent ``e_crg ~ N(0, sd_crg**2)``, the
+weighted sum of squares about each observation's weighted mean (Cochran's Q) summed
+over observations is chi-square with ``C * (R - 1)`` degrees of freedom.
+
+Parameters
+----------
+replicates
+    Shape ``(n_observations, n_replicates, n_features)``.
+sd
+    Same shape, or ``(n_observations, n_features)`` when replicates share it.
+
+Notes
+-----
+The check sees only differences between replicates. It **cannot** detect errors
+shared by all replicates of an observation (for example a common preparation or
+batch effect when replicates are re-injections), or anything about observations
+without replicates. A feature that is over-estimated for some observations and
+under-estimated for others can average out. Heavy-tailed errors raise the statistic
+even when the variances are right.
+
+## noisecov.corrected_covariance(X: ArrayLike, sd: ArrayLike | None = None, *, error_cov: ArrayLike | None = None, covariates: ArrayLike | None = None, fit_intercept: bool = True, psd: PSDMethod = 'none', ensure_psd: bool | None = None, min_eigenvalue: float = 0.0, shrinkage: float = 0.0, shrinkage_target: ShrinkageTarget = 'diagonal', max_dense_bytes: int = 536870912) -> FloatArray
+
+Estimate latent covariance by subtracting known measurement covariance.
+
+Parameters
+----------
+X, sd
+    Cells/observations by features arrays. ``sd[c, g]`` is the known
+    Gaussian measurement standard deviation for ``X[c, g]``.
+error_cov
+    Optional full error covariance with shape ``(C, G, G)``. Supply this
+    instead of ``sd`` when correlated measurement errors are known.
+covariates
+    Optional observed mean-model covariates. When supplied, covariance is
+    estimated from OLS residuals and the noise correction accounts for
+    residual leverage. This estimates within-mean-model covariance.
+psd
+    ``"none"`` preserves the raw unbiased correction, ``"clip"`` clips
+    eigenvalues, and ``"nearest"`` uses alternating PSD/diagonal
+    projections. PSD repair is regularization, not biological evidence.
+ensure_psd
+    Backward-compatible convenience: ``True`` selects ``psd="clip"`` and
+    ``False`` selects ``psd="none"``.
+shrinkage
+    Explicit convex shrinkage intensity in ``[0, 1]``. It is user chosen:
+    ordinary Ledoit-Wolf/OAS intensity formulas do not directly apply to a
+    covariance after heteroscedastic noise subtraction.
+shrinkage_target
+    ``"diagonal"`` or ``"scaled_identity"``.
+
+Returns
+-------
+numpy.ndarray
+    Estimated latent covariance with shape ``(G, G)``.
+
+## noisecov.correlation_rmse(estimate: ArrayLike, truth: ArrayLike) -> float
+
+Return RMSE between off-diagonal latent correlations.
+
+## noisecov.covariance_to_correlation(covariance: ArrayLike, *, min_variance: float = 0.0, invalid: str = 'raise') -> FloatArray
+
+Convert latent covariance to correlation using latent variances.
+
+Parameters
+----------
+covariance
+    Square latent covariance matrix.
+min_variance
+    Variances at or below this threshold are considered invalid.
+invalid
+    ``"raise"`` rejects invalid variances. ``"nan"`` returns NaN rows and
+    columns for them.
+
+## noisecov.estimate_covariance(X: ArrayLike, sd: ArrayLike | None = None, *, method: Literal['naive', 'corrected'] = 'corrected', **kwargs: Any) -> FloatArray
+
+Dispatch the two transparent sample-covariance estimators.
+
+Likelihood and factor estimators are stateful classes because their fitted
+parameters and convergence diagnostics are scientifically relevant.
+
+## noisecov.from_anndata(adata: Any, *, x_layer: str | None = None, sd_layer: str, genes: Sequence[str] | Sequence[int] | NDArray[Any] | None = None, method: AnnDataMethod = 'corrected', covariates: NDArray[Any] | None = None, n_factors: int = 20, psd: str = 'clip', shrinkage: float = 0.0, write: bool = False, copy: bool = True, overwrite: bool = False, max_dense_bytes: int = 536870912, **model_kwargs: Any) -> AnnDataCovarianceResult
+
+Estimate feature covariance from an AnnData measurement/error pair.
+
+``adata`` is never modified unless ``write=True`` and ``copy=False``. When
+a gene subset is requested, writing always targets a subset copy because
+``varp`` matrices must match the object's complete variable axis.
+
+## noisecov.make_covariance(n_features: int, *, structure: CovarianceStructure = 'block', n_factors: int = 3, block_size: int = 5, correlation: float = 0.65, random_state: int | np.random.Generator = 0) -> FloatArray
+
+Construct a deterministic positive-definite covariance family.
+
+## noisecov.naive_covariance(X: ArrayLike, *, ddof: int = 1) -> FloatArray
+
+Return ordinary empirical covariance, ignoring measurement uncertainty.
+
+Parameters
+----------
+X
+    Measurements with shape ``(n_observations, n_features)``.
+ddof
+    Degrees of freedom removed from the cross-product denominator.
+
+Notes
+-----
+This is a baseline. Under additive independent measurement error its
+diagonal includes both latent variance and average measurement variance.
+
+## noisecov.posterior_samples_to_gaussian(posterior_samples: ArrayLike, *, ddof: int = 1, acknowledge_shrinkage: bool = False) -> tuple[FloatArray, FloatArray]
+
+Summarize posterior draws as cell-feature means and standard deviations.
+
+.. warning::
+
+   Do not pass the returned ``mean`` and ``sd`` to the corrected, maximum
+   likelihood or factor estimators as measurements and measurement errors.
+   Those estimators assume ``x = truth + independent noise``. A posterior
+   mean is already shrunk toward the prior, so subtracting the posterior
+   variance removes it a second time and the result can be worse than using the
+   means uncorrected. See ``docs/single-cell.md``.
+
+Parameters
+----------
+posterior_samples
+    Array with shape ``(n_draws, n_cells, n_features)``. The sampled
+    quantity and its scale must be scientifically defined upstream.
+ddof
+    Delta degrees of freedom for the standard deviation.
+acknowledge_shrinkage
+    Must be ``True``. It records that the caller has read the warning above.
+
+Returns
+-------
+mean, sd
+    Arrays with shape ``(n_cells, n_features)``.
+
+Notes
+-----
+This lossy approximation discards posterior error correlations and does not
+turn count-level variability into Gaussian measurement error. It is useful
+only when marginal Gaussian summaries are appropriate for the chosen
+posterior quantity.
+
+## noisecov.principal_subspace_angle(estimate: ArrayLike, truth: ArrayLike, *, rank: int) -> float
+
+Return the largest principal angle in radians between leading subspaces.
+
+## noisecov.relative_frobenius_error(estimate: ArrayLike, truth: ArrayLike) -> float
+
+Return ``||estimate - truth||_F / ||truth||_F``.
+
+## noisecov.residualize(X: ArrayLike, covariates: ArrayLike, *, fit_intercept: bool = True) -> ResidualizationResult
+
+Fit ``X = Q B + R`` by OLS and return residualization diagnostics.
+
+Residualization changes the estimand from total across-cell covariance to
+covariance remaining after the supplied mean model. It is never performed
+implicitly by this function's callers.
+
+## noisecov.select_n_factors(X: ArrayLike, sd: ArrayLike, ranks: Iterable[int], *, method: Literal['cv', 'bic'] = 'cv', folds: int = 5, covariates: ArrayLike | None = None, random_state: int = 0, **model_kwargs: Any) -> RankSelection
+
+Choose ``n_factors`` for :class:`HeteroscedasticFactorAnalysis`.
+
+Parameters
+----------
+ranks
+    Candidate numbers of factors. If the winner is the largest candidate, extend
+    the grid before relying on it.
+method
+    ``"cv"`` scores held-out observations with :meth:`~HeteroscedasticFactorAnalysis.score`.
+    ``"bic"`` uses ``-2 log L + k log C`` with ``k`` counting loadings up to rotation,
+    uniquenesses and mean-model coefficients. BIC's large-sample justification is
+    not established for this model here; see ``docs/theory.md``.
+model_kwargs
+    Passed to the factor model.
+
+## noisecov.simulate_measurement_error(n_cells: int = 1000, n_features: int = 12, *, covariance: CovarianceStructure = 'block', noise: NoiseStructure = 'gene_cell', noise_scale: float = 0.7, n_factors: int = 3, random_state: int = 0) -> SimulationResult
+
+Simulate latent Gaussian cells and heteroscedastic Gaussian errors.
+
+## noisecov.spectral_norm_error(estimate: ArrayLike, truth: ArrayLike) -> float
+
+Return the spectral norm of the covariance estimation error.

@@ -65,6 +65,39 @@ $$
 It can be indefinite in finite samples. PSD repair and explicit shrinkage are available, but
 both are regularization choices rather than new biological information.
 
+## Code by intent
+
+```python
+import noisecov as nc
+
+sim = nc.simulate_measurement_error(n_cells=300, n_features=8, random_state=1)
+X, sd = sim.X, sim.sd  # replace with your data; sd is a standard deviation, not a variance
+
+# Latent covariance and correlation
+covariance = nc.corrected_covariance(X, sd, psd="clip")
+correlation = nc.covariance_to_correlation(covariance)
+
+# Maximum likelihood
+model = nc.HeteroscedasticGaussianCovariance().fit(X, sd)
+
+# Many features: factor model with a chosen rank
+rank = nc.select_n_factors(X, sd, ranks=range(1, 5)).n_factors
+factors = nc.HeteroscedasticFactorAnalysis(rank).fit(X, sd)
+
+# Intervals
+intervals = nc.bootstrap_covariance(X, sd, n_resamples=100)
+```
+
+More tasks, including correlated noise, covariates, missing values, replicate checks, AnnData
+and the command line, are in [Code by intent](https://bibymaths.github.io/noisecov/intents.html).
+
+### For AI assistants
+
+Point your tool at one of these:
+[`llms.txt`](https://bibymaths.github.io/noisecov/llms.txt) (index),
+[`llms-full.txt`](https://bibymaths.github.io/noisecov/llms-full.txt) (documentation and API in one file) or
+[`api.json`](https://bibymaths.github.io/noisecov/api.json) (signatures, docstrings and task snippets).
+
 ## AnnData
 
 > **Warning:** do not pass posterior means and SDs (from scVI or any Bayesian model) as the
