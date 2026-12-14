@@ -6,6 +6,8 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/noisecov/"><img alt="PyPI" src="https://img.shields.io/pypi/v/noisecov"></a>
+  <a href="https://doi.org/10.5281/zenodo.25186266"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.25186266.svg"></a>
   <a href="https://github.com/bibymaths/noisecov/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bibymaths/noisecov/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://bibymaths.github.io/noisecov/"><img alt="Documentation" src="https://img.shields.io/badge/docs-bibymaths.github.io%2Fnoisecov-1f2a44"></a>
   <img alt="Python 3.11 to 3.13" src="https://img.shields.io/badge/python-3.11%E2%80%933.13-3a8fd6">
@@ -166,3 +168,4 @@ uv run --extra examples python examples/ground_truth_demo.py
 [Documentation](https://bibymaths.github.io/noisecov) ·
 [Repository](https://github.com/bibymaths/noisecov) ·
 [Citation](https://github.com/bibymaths/noisecov/blob/main/CITATION.cff)
+(all versions: [doi:10.5281/zenodo.25186266](https://doi.org/10.5281/zenodo.25186266))

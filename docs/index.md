@@ -26,6 +26,11 @@ low-rank factor model. Every method takes an observations by features array.
     The identity is useful only when the supplied uncertainty is meaningful on the analyzed
     scale. It is not a license to treat raw count data as Gaussian.
 
+## Cite
+
+Cite noisecov as [doi:10.5281/zenodo.25186266](https://doi.org/10.5281/zenodo.25186266) (all
+versions); 0.1.0 is [doi:10.5281/zenodo.25186267](https://doi.org/10.5281/zenodo.25186267).
+
 ## Install
 
 ```bash
