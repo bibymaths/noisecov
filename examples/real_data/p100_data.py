@@ -93,3 +93,38 @@ def noise_from_other_half(
             )
         )
     return out
+
+
+def column_block(well: str) -> int:
+    """Which group of three plate columns a well such as ``"A4"`` sits in."""
+    return (int(well[1:]) - 1) // 3
+
+
+def rescale_within(X: np.ndarray, group: np.ndarray) -> np.ndarray:
+    """Widen each group's deviations by ``sqrt(n / (n - 1))``.
+
+    A resample drawn with replacement from a group of ``n`` has, on average, ``(n - 1) / n``
+    of its covariance. This undoes that for bootstrap samples; group means are unchanged.
+    """
+    out = X.copy()
+    for name in np.unique(group):
+        rows = group == name
+        n = int(rows.sum())
+        if n > 1:
+            mean = out[rows].mean(axis=0)
+            out[rows] = mean + (out[rows] - mean) * np.sqrt(n / (n - 1))
+    return out
+
+
+def centred_for_likelihood(X: np.ndarray, plate: np.ndarray) -> np.ndarray:
+    """Plate-centred data scaled so that dividing by ``n`` matches dividing by ``n - plates``.
+
+    Likelihood fits divide by ``n``. Without this their variances are smaller than those of
+    the moment estimators and the reference by the plate degrees of freedom.
+    """
+    out = X.copy()
+    names = np.unique(plate)
+    for name in names:
+        rows = plate == name
+        out[rows] -= out[rows].mean(axis=0)
+    return out * np.sqrt(plate.size / (plate.size - names.size))

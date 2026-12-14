@@ -60,3 +60,37 @@ def test_noise_for_a_half_does_not_use_that_half():
     np.testing.assert_array_equal(after[0][0], before[0][0])
     np.testing.assert_array_equal(after[0][1], before[0][1])
     assert after[1][0][0] > before[1][0][0]
+
+
+def test_column_blocks_group_adjacent_wells():
+    assert [pdata.column_block(w) for w in ("A1", "B3", "C4", "H12")] == [0, 0, 1, 3]
+
+
+def test_rescaling_removes_the_shrinkage_of_resampling_small_groups():
+    rng = np.random.default_rng(0)
+    group = np.repeat(np.arange(30), 5)
+    X = rng.standard_normal((group.size, 2))
+    target = np.trace(pdata.within_plate_cross_covariance(X, X, group))
+    plain, rescaled = [], []
+    for _ in range(400):
+        index = np.arange(group.size)
+        for name in np.unique(group):
+            rows = np.flatnonzero(group == name)
+            index[rows] = rng.choice(rows, rows.size)
+        sample = X[index]
+        wide = pdata.rescale_within(sample, group)
+        plain.append(np.trace(pdata.within_plate_cross_covariance(sample, sample, group)))
+        rescaled.append(np.trace(pdata.within_plate_cross_covariance(wide, wide, group)))
+    assert np.mean(plain) < 0.85 * target
+    np.testing.assert_allclose(np.mean(rescaled), target, rtol=0.03)
+
+
+def test_residuals_for_likelihood_models_keep_the_unbiased_scale():
+    rng = np.random.default_rng(1)
+    plate = np.repeat(np.arange(6), 4)
+    X = rng.standard_normal((plate.size, 3))
+    scaled = pdata.centred_for_likelihood(X, plate)
+    np.testing.assert_allclose(
+        scaled.T @ scaled / plate.size,
+        pdata.within_plate_cross_covariance(X, X, plate),
+    )

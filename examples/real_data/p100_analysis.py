@@ -43,7 +43,7 @@ CONFIG = {
     "sensitivity_seeds": [1, 2],
     "bootstrap_resamples": 200,
     "bootstrap_seed": 2000,
-    "factor_ranks": [2, 5, 10, 15, 20],
+    "factor_ranks": [2, 5, 10, 15, 20, 25, 30, 35],
     "permutations": 200,
     "sd_scales": [0.5, 2.0],
 }
@@ -70,10 +70,18 @@ def prepare(level: str, seed: int) -> tuple[dict[str, np.ndarray], dict[str, int
     complete = observed[:, probes].all(axis=1)
     plate = np.array(plates)[complete]
     cell = {r["inst_id"]: r["cell_id"] for r in records}
+    well = {r["inst_id"]: r["det_well"] for r in records}
+    blocks = [{pdata.column_block(well[s]) for s in triple} for triple in triples]
+    rows_and_columns = [{well[s][0] for s in triple} for triple in triples]
+    block = np.array(
+        [f"{p}-{min(b)}" for p, b in zip(plates, blocks, strict=True)],
+    )
     report = {
         "wells": len(records),
         "conditions_with_three_replicates": len(triples),
         "conditions_used": int(complete.sum()),
+        "conditions_with_replicates_in_one_row": sum(len(r) == 1 for r in rows_and_columns),
+        "conditions_with_replicates_in_one_column_block": sum(len(b) == 1 for b in blocks),
         "probes_total": int(matrix.shape[1]),
         "probes_used": int(probes.sum()),
         "plates": int(np.unique(plate).size),
@@ -83,6 +91,7 @@ def prepare(level: str, seed: int) -> tuple[dict[str, np.ndarray], dict[str, int
         "reps": reps[complete][:, :, probes],
         "plate": plate,
         "half": pdata.split_within(plate, rng),
+        "block": block[complete],
     }
     return data, report
 
@@ -115,7 +124,7 @@ def estimate(
         flags[f"{label}_raw_indefinite"] = bool(np.linalg.eigvalsh(raw)[0] < 0)
         out[label] = corrected_covariance(X, covariates=covariates, psd="clip", **kwargs)
     factor = HeteroscedasticFactorAnalysis(rank, **shared.CONFIG["factor"]).fit(
-        X, sd_wells, covariates=covariates
+        pdata.centred_for_likelihood(X, plate), sd_wells
     )
     out["factor"] = factor.covariance_
     flags["factor_converged"] = factor.converged_
@@ -123,10 +132,15 @@ def estimate(
 
 
 def evaluate(
-    data: dict[str, np.ndarray], ranks: list[int], *, scale: float = 1.0
+    data: dict[str, np.ndarray],
+    ranks: list[int],
+    *,
+    scale: float = 1.0,
+    noise: list[tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> tuple[dict[str, dict[str, float]], list[dict[str, bool]]]:
     """Metrics averaged over both directions, and the flags of each direction."""
-    noise = pdata.noise_from_other_half(data["reps"], data["half"])
+    if noise is None:
+        noise = pdata.noise_from_other_half(data["reps"], data["half"])
     per_half, flags = [], []
     for label, ((sd, full), rank) in enumerate(zip(noise, ranks, strict=True)):
         rows = data["half"] == label
@@ -175,7 +189,13 @@ def diagnostics(data: dict[str, np.ndarray], seed: int) -> dict[str, Any]:
     within = pdata.within_plate_cross_covariance(reps[:, 0], reps[:, 0], plate)
     total = reps[:, 0].var(axis=0, ddof=1)
     variance = procan.protein_noise_variance(difference)
+    exhausted = []
+    for label, (sd, _) in enumerate(noise):
+        rows = data["half"] == label
+        half_within = pdata.within_plate_cross_covariance(reps[rows, 0], reps[rows, 0], plate[rows])
+        exhausted.append(float(np.mean(sd**2 >= np.diag(half_within))))
     return {
+        "fraction_probes_with_noise_above_within_plate_variance": float(np.mean(exhausted)),
         "difference_correlation": shared.off_diagonal_summary(difference),
         "difference_correlation_permuted_null": shared.off_diagonal_summary(permuted),
         "calibration": {
@@ -219,8 +239,15 @@ def bootstrap_job(job: tuple[dict[str, np.ndarray], list[int], int]) -> dict[str
     data, ranks, resample = job
     rng = np.random.default_rng([CONFIG["bootstrap_seed"], resample])
     _, plate_code = np.unique(data["plate"], return_inverse=True)
-    index = procan.resample_within(plate_code * 2 + data["half"], rng)
-    values, flags = evaluate({k: v[index] for k, v in data.items()}, ranks)
+    group = plate_code * 2 + data["half"]
+    index = procan.resample_within(group, rng)
+    sample = {k: v[index] for k, v in data.items()}
+    # The noise is an uncentred second moment, so it is taken before rescaling.
+    noise = pdata.noise_from_other_half(sample["reps"], sample["half"])
+    sample["reps"] = np.stack(
+        [pdata.rescale_within(sample["reps"][:, k], group[index]) for k in range(3)], axis=1
+    )
+    values, flags = evaluate(sample, ranks, noise=noise)
     return {"resample": resample, "metrics": values, "flags": flags}
 
 
@@ -268,6 +295,11 @@ def main() -> None:
             "permutations": permutations(data, CONFIG["seed"]),
             "sd_scaled": {},
         }
+        # Stricter: remove plate-by-column-block means, since replicates are adjacent.
+        by_block = data | {"plate": data["block"]}
+        levels[level]["by_column_block"] = evaluate(
+            by_block, levels[level]["point"]["factor_ranks"]
+        )[0]
         for scale in CONFIG["sd_scales"]:
             ranks = levels[level]["point"]["factor_ranks"]
             levels[level]["sd_scaled"][f"{scale:g}x"] = evaluate(data, ranks, scale=scale)[0]
