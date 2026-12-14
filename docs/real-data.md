@@ -231,7 +231,7 @@ error and correlation RMSE than the diagonal correction, which is lower than nai
 ### Other draws of proteins and replicates
 
 Two more random draws of proteins and replicate runs give different error sizes and the same
-order of naive, diagonal and full noise covariance.
+order of Frobenius error: naive, diagonal, full noise covariance.
 
 <!-- BEGIN procan-sensitivity -->
 
