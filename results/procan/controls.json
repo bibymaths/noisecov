@@ -4,7 +4,7 @@
   "numpy": "2.5.3",
   "scipy": "1.18.1",
   "platform": "Linux-7.3.8-300.fc45.x86_64-x86_64-with-glibc2.44",
-  "git": "62a4844"
+  "git": "5fbc88d"
  },
  "config": {
   "eligible_observed_fraction": 0.98,

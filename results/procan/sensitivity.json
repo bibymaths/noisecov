@@ -4,7 +4,7 @@
   "numpy": "2.5.3",
   "scipy": "1.18.1",
   "platform": "Linux-7.3.8-300.fc45.x86_64-x86_64-with-glibc2.44",
-  "git": "62a4844"
+  "git": "5fbc88d"
  },
  "config": {
   "eligible_observed_fraction": 0.98,
@@ -170,7 +170,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 31.45114333399397,
+     "seconds_for_bootstrapped_estimators": 41.75961796499996,
      "proteins_excluded_from_correlation": 0
     },
     "mid": {
@@ -249,7 +249,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 26.331476768005814,
+     "seconds_for_bootstrapped_estimators": 37.853115828,
      "proteins_excluded_from_correlation": 0
     },
     "high": {
@@ -328,7 +328,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 37.92126102999464,
+     "seconds_for_bootstrapped_estimators": 45.37226869599999,
      "proteins_excluded_from_correlation": 0
     }
    }
@@ -439,7 +439,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 24.196259693002503,
+     "seconds_for_bootstrapped_estimators": 35.441475153000056,
      "proteins_excluded_from_correlation": 0
     },
     "mid": {
@@ -518,7 +518,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 32.33255473199824,
+     "seconds_for_bootstrapped_estimators": 45.35184346600022,
      "proteins_excluded_from_correlation": 0
     },
     "high": {
@@ -597,7 +597,7 @@
       "factor_converged": true,
       "mle_full_converged": true
      },
-     "seconds_for_bootstrapped_estimators": 33.220958372003224,
+     "seconds_for_bootstrapped_estimators": 43.70835106200002,
      "proteins_excluded_from_correlation": 0
     }
    }
