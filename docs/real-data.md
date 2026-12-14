@@ -6,6 +6,9 @@ A test of the estimators on the ProCan-DepMapSanger proteomics replicates
 licence, so this repository holds only the scripts and summary statistics. See
 `data/README.md`.
 
+A second dataset, with a harsher result for the diagonal correction, is on the
+[phosphoproteomics page](real-data-p100.md).
+
 **In short:** correcting with a per-protein (diagonal) `sd` helped a little. The replicate
 noise is correlated between proteins, and subtracting a full noise covariance helped much more.
 

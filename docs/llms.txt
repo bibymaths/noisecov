@@ -35,6 +35,7 @@
 - [limitations](https://bibymaths.github.io/noisecov/limitations.html): Assumptions and failure cases
 - [simulations](https://bibymaths.github.io/noisecov/simulations.html): Results on data with known truth
 - [real-data](https://bibymaths.github.io/noisecov/real-data.html): Results on replicate proteomics data
+- [real-data-p100](https://bibymaths.github.io/noisecov/real-data-p100.html): Results on replicate phosphoproteomics data
 - [scaling](https://bibymaths.github.io/noisecov/scaling.html): Run time and memory
 - [theory](https://bibymaths.github.io/noisecov/theory.html): What is and is not established
 - [existing-tools](https://bibymaths.github.io/noisecov/existing-tools.html): Related software

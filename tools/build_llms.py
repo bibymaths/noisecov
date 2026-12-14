@@ -43,6 +43,7 @@ PAGES = {
     "limitations.md": "Assumptions and failure cases",
     "simulations.md": "Results on data with known truth",
     "real-data.md": "Results on replicate proteomics data",
+    "real-data-p100.md": "Results on replicate phosphoproteomics data",
     "scaling.md": "Run time and memory",
     "theory.md": "What is and is not established",
     "existing-tools.md": "Related software",

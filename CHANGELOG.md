@@ -2,6 +2,11 @@
 
 The version numbers follow `pyproject.toml`.
 
+## Unreleased
+
+- Evaluation on LINCS P100 replicate data: a diagonal correction can make correlations worse
+  when noise is correlated between features.
+
 ## 0.1.0 (2026-12-14)
 
 First release.
