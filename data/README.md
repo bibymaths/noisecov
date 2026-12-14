@@ -24,3 +24,21 @@ uv run python scripts/download_procan.py
 the data are publicly available; that is not a licence to redistribute. This repository
 therefore contains only the download script and derived summary statistics. Check the Wellcome
 Sanger Institute's terms before any other reuse.
+
+## LINCS P100 phosphoproteomics
+
+- Series: GEO [GSE101406](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE101406)
+  (public since 2017-08-24), Broad Institute LINCS Proteomic Characterization Center
+- Paper: Litichevskiy et al., "A library of phosphoproteomic and chromatin signatures for
+  characterizing cellular responses to drug perturbations", *Cell Systems*,
+  2018, <https://doi.org/10.1016/j.cels.2018.03.012>
+- Retrieved: 2026-12-14
+
+| File (prefix `GSE101406_Broad_LINCS_P100_`) | Size (bytes) | SHA-256 |
+|---|---:|---|
+| `Level2_RPT_n1713x96.gctx.gz` | 498184 | `6d040f57fb446de4bbcd64652ac1574e3f8cb896446ab4b215a951148fe31777` |
+| `Level3_QCNORM_n1684x96.gctx.gz` | 552798 | `71d4c810d5836402da340241c79aa2fc2b8830280a2323278a9549978613440a` |
+| `inst_info.txt.gz` | 14288 | `e47d5bfe4ed4060da137e26921ea2dbeed88635a6a156139dc7caa9f4e54fd2f` |
+
+The series record states no licence, so this repository holds only the download script and
+derived summary statistics.

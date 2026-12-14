@@ -41,6 +41,7 @@ nav = [
     { "Assumptions and limitations" = "limitations.md" },
     { "Simulations" = "simulations.md" },
     { "Real data: proteomics" = "real-data.md" },
+    { "Real data: phosphoproteomics" = "real-data-p100.md" },
     { "Scaling" = "scaling.md" },
     { "Theory" = "theory.md" },
     { "Existing tools" = "existing-tools.md" },
