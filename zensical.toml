@@ -1,37 +1,69 @@
+# Documentation site (Zensical). Sources: docs/ ; output: site/
+# Build: uv run --group docs zensical build ; preview: uv run --group docs zensical serve
+# The API reference is generated from the docstrings by mkdocstrings (NumPy style).
+
 [project]
 site_name = "noisecov"
-site_description = "Noise-aware latent covariance estimation"
 site_url = "https://bibymaths.github.io/noisecov/"
+site_description = "noisecov: latent covariance estimation when every measurement has a known uncertainty."
+site_author = "Abhinav Mishra"
 repo_url = "https://github.com/bibymaths/noisecov"
+repo_name = "bibymaths/noisecov"
 docs_dir = "docs"
+site_dir = "site"
+use_directory_urls = false
+copyright = """
+Copyright &copy; 2026 <a href="https://bibymaths.github.io">Abhinav Mishra</a>.
+<a href="https://bibymaths.github.io/noisecov/project/license.html">BSD-3-Clause</a>.
+"""
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    { "Getting started" = "getting-started.md" },
+    { "Choosing a method" = "choosing-a-method.md" },
+    { "Single-cell / AnnData" = "single-cell.md" },
+  ] },
+  { "Estimators" = [
+    { "Statistical model" = "statistical-model.md" },
+    { "Corrected covariance" = "corrected-covariance.md" },
+    { "Maximum likelihood" = "maximum-likelihood.md" },
+    { "Factor model" = "factor-model.md" },
+    { "Correlation" = "correlation.md" },
+  ] },
+  { "Checking results" = [
+    { "Uncertainty" = "uncertainty.md" },
+    { "Choosing the rank" = "rank-selection.md" },
+    { "Missing values" = "missing-values.md" },
+    { "Checking error bars" = "calibration.md" },
+  ] },
+  { "Evidence and limits" = [
+    { "Assumptions and limitations" = "limitations.md" },
+    { "Simulations" = "simulations.md" },
+    { "Scaling" = "scaling.md" },
+    { "Theory" = "theory.md" },
+    { "Existing tools" = "existing-tools.md" },
+  ] },
+  { "API Reference" = "api.md" },
+  { "Project" = [
+    { "Changelog" = "project/changelog.md" },
+    { "Contributing" = "contributing.md" },
+    { "Code of conduct" = "project/code-of-conduct.md" },
+    { "Security" = "project/security.md" },
+    { "License" = "project/license.md" },
+  ] },
+]
+extra_css = ["styles/overrides.css"]
 extra_javascript = [
   "javascripts/mathjax.js",
   "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js",
 ]
-nav = [
-  { "Home" = "index.md" },
-  { "Getting Started" = "getting-started.md" },
-  { "Statistical Model" = "statistical-model.md" },
-  { "Corrected Covariance" = "corrected-covariance.md" },
-  { "Maximum Likelihood" = "maximum-likelihood.md" },
-  { "Factor Model" = "factor-model.md" },
-  { "Correlation" = "correlation.md" },
-  { "Uncertainty" = "uncertainty.md" },
-  { "Choosing the Rank" = "rank-selection.md" },
-  { "Single-cell / AnnData" = "single-cell.md" },
-  { "Choosing a Method" = "choosing-a-method.md" },
-  { "Simulations" = "simulations.md" },
-  { "API Reference" = "api.md" },
-  { "Missing Values" = "missing-values.md" },
-  { "Checking Error Bars" = "calibration.md" },
-  { "Scaling" = "scaling.md" },
-  { "Assumptions and Limitations" = "limitations.md" },
-  { "Theory" = "theory.md" },
-  { "Existing Tools" = "existing-tools.md" },
-  { "Contributing" = "contributing.md" },
-]
+watch = ["docs", "src"]
 
 [project.theme]
+variant = "modern"
+language = "en"
+logo = "assets/brand/logo.svg"
+favicon = "assets/brand/favicon.svg"
 features = [
   "navigation.instant",
   "navigation.sections",
@@ -40,6 +72,53 @@ features = [
   "content.code.copy",
 ]
 
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
 [project.markdown_extensions]
-pymdownx.arithmatex.generic = true
+attr_list = {}
+def_list = {}
+tables = {}
 admonition = {}
+pymdownx.arithmatex.generic = true
+pymdownx.highlight = {}
+pymdownx.superfences = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+
+[project.plugins.search]
+
+[project.plugins.autorefs]
+
+[project.plugins.mkdocstrings]
+default_handler = "python"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "numpy"
+show_source = false
+show_root_heading = true
+show_signature_annotations = true
+separate_signature = true
+members_order = "source"
+heading_level = 3

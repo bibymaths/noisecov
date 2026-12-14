@@ -9,6 +9,7 @@ uv run ruff format .
 uv run ruff check .
 uv run pytest
 uv run zensical build
+python3 tools/build_brand.py   # only when the artwork changes
 uv build
 ```
 
