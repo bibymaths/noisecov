@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCUMENTS = ("README.md", "docs/simulations.md", "docs/single-cell.md")
+DOCUMENTS = ("README.md", "docs/simulations.md", "docs/single-cell.md", "docs/scaling.md")
 LABELS = {
     "naive": "Naive",
     "corrected": "Corrected",
@@ -179,6 +179,33 @@ def posterior(data: dict[str, Any]) -> str:
     return _table(header, rows)
 
 
+def timings(threads: str) -> str:
+    before, after = (
+        json.loads(
+            (ROOT / f"results/benchmarks/mle_{v}_threads-{threads}.json").read_text("utf-8")
+        )
+        for v in ("before", "after")
+    )
+    header = [
+        "Cells, features",
+        "Objective before (s)",
+        "Objective after (s)",
+        "10-iteration fit before / after (s)",
+        "Peak traced MiB before / after",
+    ]
+    rows = [
+        [
+            f"{b['n_cells']}, {b['n_features']}",
+            f"{b['objective_median_seconds']:.4f}",
+            f"{a['objective_median_seconds']:.4f}",
+            f"{b['fit']['seconds']:.2f} / {a['fit']['seconds']:.2f}",
+            f"{b['fit']['peak_mib']:.0f} / {a['fit']['peak_mib']:.0f}",
+        ]
+        for b, a in zip(before["cases"], after["cases"], strict=True)
+    ]
+    return _table(header, rows)
+
+
 def blocks() -> dict[str, str]:
     multi = json.loads((ROOT / "results/multi_seed_metrics.json").read_text(encoding="utf-8"))
     sweep = json.loads((ROOT / "results/sweep_metrics.json").read_text(encoding="utf-8"))
@@ -187,6 +214,8 @@ def blocks() -> dict[str, str]:
         "headline": headline(multi),
         "tolerance": tolerance(multi),
         "posterior": posterior(summaries),
+        "timings-1": timings("1"),
+        "timings-default": timings("default"),
     }
     out.update({f"sweep-{name}": sweep_family(sweep, name) for name in FAMILIES})
     return out
