@@ -63,6 +63,14 @@ def data_table(levels: dict[str, Any]) -> str:
                 lambda v: v["data"]["conditions_with_three_replicates"],
                 "d",
             ),
+            (
+                "Of these, replicates in adjacent columns of one row",
+                lambda v: min(
+                    v["data"]["conditions_with_replicates_in_one_row"],
+                    v["data"]["conditions_with_replicates_in_one_column_block"],
+                ),
+                "d",
+            ),
             ("Plates", lambda v: v["data"]["plates"], "d"),
             ("Cell lines", lambda v: v["data"]["cell_lines"], "d"),
         ],
@@ -103,6 +111,11 @@ def noise_table(levels: dict[str, Any]) -> str:
                 diagnostic("difference_correlation_permuted_null", "fraction_absolute_above_0.2"),
                 ".0%",
             ),
+            (
+                "Probes whose noise estimate is at least their within-plate variance",
+                diagnostic("fraction_probes_with_noise_above_within_plate_variance"),
+                ".0%",
+            ),
             ("Mean noise correlation", diagnostic("difference_correlation", "mean"), ".2f"),
             ("Standardised replicate differences: sd", diagnostic("calibration", "sd"), ".2f"),
             (
@@ -135,24 +148,33 @@ def point_tables(levels: dict[str, Any]) -> str:
     )
 
 
-def bootstrap_tables(bootstrap: dict[str, Any]) -> str:
+def bootstrap_tables(levels: dict[str, Any], bootstrap: dict[str, Any]) -> str:
     shown = ("relative_frobenius_error", "correlation_rmse", "offdiagonal_spearman")
     out = []
     for key, title in LEVELS.items():
-        summary = bootstrap["levels"][key]["summary"]
-        rows = [
-            [
-                ESTIMATORS[name],
-                *[
-                    f"{entry[m]['median']:+.3f} "
-                    f"[{entry[m]['low_2.5']:+.3f}, {entry[m]['high_97.5']:+.3f}]"
-                    for m in shown
-                ],
-            ]
-            for name, entry in summary.items()
-        ]
-        out.append(table([f"{title}: minus naive", *[METRICS[m] for m in shown]], rows))
+        point = levels[key]["point"]["metrics"]
+        rows = []
+        for name, entry in bootstrap["levels"][key]["summary"].items():
+            for metric in shown:
+                spread = entry[metric]
+                rows.append(
+                    [
+                        ESTIMATORS[name],
+                        METRICS[metric],
+                        f"{point[name][metric] - point['naive'][metric]:+.3f}",
+                        f"{spread['median']:+.3f}",
+                        f"[{spread['low_2.5']:+.3f}, {spread['high_97.5']:+.3f}]",
+                    ]
+                )
+        header = [f"{title}: minus naive", "Metric", "Point", "Bootstrap median", "95% interval"]
+        out.append(table(header, rows))
     return "\n\n".join(out)
+
+
+def block_tables(levels: dict[str, Any]) -> str:
+    return "\n\n".join(
+        metric_table(title, levels[key]["by_column_block"]) for key, title in LEVELS.items()
+    )
 
 
 def sensitivity_table(summary: dict[str, Any], sensitivity: dict[str, Any]) -> str:
@@ -221,7 +243,8 @@ def blocks() -> dict[str, str]:
         "p100-data": data_table(levels),
         "p100-noise": noise_table(levels),
         "p100-point": point_tables(levels),
-        "p100-bootstrap": bootstrap_tables(load("bootstrap")),
+        "p100-bootstrap": bootstrap_tables(levels, load("bootstrap")),
+        "p100-blocks": block_tables(levels),
         "p100-sensitivity": sensitivity_table(summary, load("sensitivity")),
         "p100-scaled": scaled_table(levels),
         "p100-permutations": permutation_table(levels),

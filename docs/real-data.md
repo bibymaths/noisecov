@@ -143,7 +143,11 @@ eigenvalue-clipped.
 ### Differences from naive
 
 Bootstrap, 200 resamples of cell lines drawn within each half, with the noise model refitted
-on every resample. Median and 95% interval of the paired difference. Negative is better for
+on every resample. Median and 95% interval of the paired difference. Several medians, most for
+the full noise covariance, are smaller in size than the differences between the point
+estimates above; resampling adds sampling noise to both estimate and reference, which probably
+compresses differences between errors. Read the intervals as a guide to variability, not as
+intervals centred on those differences. Negative is better for
 the first two, positive for Spearman. ML with the full noise covariance was not bootstrapped.
 
 <!-- BEGIN procan-bootstrap -->
