@@ -1,0 +1,245 @@
+{
+ "environment": {
+  "python": "3.12.11",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "platform": "Linux-7.3.8-300.fc45.x86_64-x86_64-with-glibc2.44",
+  "git": "db5acdd"
+ },
+ "n_features": 20,
+ "ranks": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "noise_scale": 0.7,
+ "seeds": 20,
+ "conditions": [
+  {
+   "condition": {
+    "rank": 2,
+    "n_cells": 200
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 0.95,
+     "fraction_below": 0.0,
+     "fraction_above": 0.05,
+     "counts": {
+      "2": 19,
+      "3": 1
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "2": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 2,
+    "n_cells": 1000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "2": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "2": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 2,
+    "n_cells": 5000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "2": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "2": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 4,
+    "n_cells": 200
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 4,
+    "n_cells": 1000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 4,
+    "n_cells": 5000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "4": 20
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 6,
+    "n_cells": 200
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 0.95,
+     "fraction_below": 0.05,
+     "fraction_above": 0.0,
+     "counts": {
+      "5": 1,
+      "6": 19
+     }
+    },
+    "bic": {
+     "fraction_exact": 0.8,
+     "fraction_below": 0.2,
+     "fraction_above": 0.0,
+     "counts": {
+      "5": 4,
+      "6": 16
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 6,
+    "n_cells": 1000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "6": 20
+     }
+    },
+    "bic": {
+     "fraction_exact": 0.95,
+     "fraction_below": 0.05,
+     "fraction_above": 0.0,
+     "counts": {
+      "5": 1,
+      "6": 19
+     }
+    }
+   }
+  },
+  {
+   "condition": {
+    "rank": 6,
+    "n_cells": 5000
+   },
+   "summary": {
+    "cv": {
+     "fraction_exact": 0.95,
+     "fraction_below": 0.0,
+     "fraction_above": 0.05,
+     "counts": {
+      "6": 19,
+      "7": 1
+     }
+    },
+    "bic": {
+     "fraction_exact": 1.0,
+     "fraction_below": 0.0,
+     "fraction_above": 0.0,
+     "counts": {
+      "6": 20
+     }
+    }
+   }
+  }
+ ]
+}

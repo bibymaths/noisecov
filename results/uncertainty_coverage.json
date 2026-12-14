@@ -1,0 +1,234 @@
+{
+ "environment": {
+  "python": "3.12.11",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "platform": "Linux-7.3.8-300.fc45.x86_64-x86_64-with-glibc2.44",
+  "git": "735d12b"
+ },
+ "n_features": 5,
+ "settings": {
+  "datasets": 300,
+  "resamples": 200,
+  "ml_datasets": 100,
+  "ml_resamples": 100
+ },
+ "conditions": [
+  {
+   "condition": {
+    "n_cells": 100,
+    "noise_scale": 0.7
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 277,
+     "fraction_with_interval": 0.9233333333333333,
+     "coverage_variances": 0.9379061371841155,
+     "coverage_covariances": 0.9454873646209386,
+     "median_se_over_empirical_sd": 0.9953162615707866
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9226666666666666,
+     "coverage_covariances": 0.934,
+     "median_se_over_empirical_sd": 0.9517005360066557
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9393333333333334,
+     "coverage_covariances": 0.9496666666666667,
+     "median_se_over_empirical_sd": 0.986449467076981
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.882,
+     "coverage_covariances": 0.918,
+     "median_se_over_empirical_sd": 0.9912939342201396
+    }
+   }
+  },
+  {
+   "condition": {
+    "n_cells": 500,
+    "noise_scale": 0.7
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.96,
+     "coverage_covariances": 0.9533333333333334,
+     "median_se_over_empirical_sd": 1.0187332960632356
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.94,
+     "coverage_covariances": 0.942,
+     "median_se_over_empirical_sd": 1.0147853582781843
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9453333333333334,
+     "coverage_covariances": 0.9446666666666667,
+     "median_se_over_empirical_sd": 1.0174207462226832
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.942,
+     "coverage_covariances": 0.927,
+     "median_se_over_empirical_sd": 1.0283789121347275
+    }
+   }
+  },
+  {
+   "condition": {
+    "n_cells": 2000,
+    "noise_scale": 0.7
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9566666666666667,
+     "coverage_covariances": 0.9503333333333334,
+     "median_se_over_empirical_sd": 0.9827057373245186
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9406666666666667,
+     "coverage_covariances": 0.9353333333333333,
+     "median_se_over_empirical_sd": 0.9880560989830215
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.94,
+     "coverage_covariances": 0.9386666666666666,
+     "median_se_over_empirical_sd": 0.9897914280587355
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.926,
+     "coverage_covariances": 0.934,
+     "median_se_over_empirical_sd": 0.9988418356056444
+    }
+   }
+  },
+  {
+   "condition": {
+    "n_cells": 100,
+    "noise_scale": 2.0
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 10,
+     "fraction_with_interval": 0.03333333333333333,
+     "coverage_variances": 0.94,
+     "coverage_covariances": 0.97,
+     "median_se_over_empirical_sd": 1.1035457856667208
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9126666666666666,
+     "coverage_covariances": 0.934,
+     "median_se_over_empirical_sd": 0.9130067590532434
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.97,
+     "coverage_covariances": 0.9713333333333334,
+     "median_se_over_empirical_sd": 0.9899843483314008
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.92,
+     "coverage_covariances": 0.928,
+     "median_se_over_empirical_sd": 0.9558385882529311
+    }
+   }
+  },
+  {
+   "condition": {
+    "n_cells": 500,
+    "noise_scale": 2.0
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 87,
+     "fraction_with_interval": 0.29,
+     "coverage_variances": 0.9517241379310345,
+     "coverage_covariances": 0.9528735632183908,
+     "median_se_over_empirical_sd": 1.0032473706725424
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9326666666666666,
+     "coverage_covariances": 0.9383333333333334,
+     "median_se_over_empirical_sd": 0.9604066328565716
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9533333333333334,
+     "coverage_covariances": 0.959,
+     "median_se_over_empirical_sd": 0.9688817718137673
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.942,
+     "coverage_covariances": 0.93,
+     "median_se_over_empirical_sd": 0.9863539747823054
+    }
+   }
+  },
+  {
+   "condition": {
+    "n_cells": 2000,
+    "noise_scale": 2.0
+   },
+   "summary": {
+    "ml_information": {
+     "datasets": 251,
+     "fraction_with_interval": 0.8366666666666667,
+     "coverage_variances": 0.9537848605577689,
+     "coverage_covariances": 0.9482071713147411,
+     "median_se_over_empirical_sd": 0.9580314557377286
+    },
+    "corrected_nonparametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.944,
+     "coverage_covariances": 0.937,
+     "median_se_over_empirical_sd": 0.9218823365368125
+    },
+    "corrected_parametric": {
+     "datasets": 300,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.9466666666666667,
+     "coverage_covariances": 0.9403333333333334,
+     "median_se_over_empirical_sd": 0.9247805696931027
+    },
+    "ml_nonparametric": {
+     "datasets": 100,
+     "fraction_with_interval": 1.0,
+     "coverage_variances": 0.928,
+     "coverage_covariances": 0.938,
+     "median_se_over_empirical_sd": 0.9778630822165857
+    }
+   }
+  }
+ ]
+}

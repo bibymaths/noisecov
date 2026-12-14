@@ -4,6 +4,9 @@ Investigation date: **2026-09-23**. The question used for this audit was narrow:
 estimate one latent feature covariance when every observation has a different, known
 feature-level measurement variance (D_c)?
 
+Descriptions of external tools were written on the investigation date and have not all been
+re-verified. JAXopt's maintenance notice was re-checked on 2026-12-14.
+
 ## Numerical and statistical foundations
 
 | Tool | Reusable capability | Why it does not solve the full problem | Decision |
@@ -33,7 +36,7 @@ The core package intentionally does not depend on Scanpy or scvi-tools.
 |---|---|---|
 | [PyMC](https://www.pymc.io/projects/docs/en/stable/api/distributions/generated/pymc.MvNormal.html) | Bayesian multivariate normals, LKJ/Cholesky covariance priors and posterior inference | Excellent for a user who needs a prior and uncertainty over (Sigma), but too heavy for the deterministic core and not a ready-made (D_c)-aware estimator |
 | [NumPyro](https://num.pyro.ai/en/stable/distributions.html) | JAX-backed multivariate distributions, NUTS/SVI and Cholesky parameterizations | Same modeling opportunity as PyMC; not needed for the requested frequentist estimators |
-| [JAX](https://docs.jax.dev/en/latest/automatic-differentiation.html) | Automatic differentiation, batched linear algebra and accelerator execution | Would duplicate the required NumPy array/backend surface. The dense model has a tractable analytic gradient, while the factor ECM has closed conditional updates | Not a dependency in 0.1 |
+| [JAX](https://docs.jax.dev/en/latest/automatic-differentiation.html) | Automatic differentiation, batched linear algebra and accelerator execution | Would duplicate the required NumPy array/backend surface. The dense model has a tractable analytic gradient, while the factor ECM has closed-form loading updates and a bounded scalar search for each uniqueness | Not a dependency in 0.1 |
 | [JAXopt](https://github.com/google/jaxopt) | Historically provided JAX optimization wrappers | Its repository states that it is no longer maintained or developed | Rejected as a dependency |
 
 The dense MLE uses an analytic gradient with SciPy L-BFGS-B. This keeps NumPy/AnnData
@@ -41,7 +44,7 @@ interoperability direct and avoids requiring accelerator-specific wheels.
 
 ## Specialized implementations found
 
-- [HePPCAT.jl](https://github.com/dahong67/HePPCAT.jl) is a maintained Julia implementation of
+- [HePPCAT.jl](https://github.com/dahong67/HePPCAT.jl) is a Julia implementation of
   probabilistic PCA for samples with heterogeneous quality. Its noise model is not the known
   element-wise (C\times G) variance used here, and it is not a Python dependency.
 - [ALPCAH](https://github.com/javiersc1/ALPCAH) addresses sample-wise heteroscedastic subspace
@@ -49,18 +52,14 @@ interoperability direct and avoids requiring accelerator-specific wheels.
 - [empca](https://github.com/sbailey/empca) implements weighted expectation-maximization PCA for
   noisy/missing entries. It is useful prior art, but does not provide the complete covariance,
   uniqueness, covariate, AnnData, PSD and likelihood API required here.
-- Searches for a maintained Python package specifically implementing dense covariance MLE with
-  a separate known diagonal (D_c) per observation did not identify a suitable composable
-  library. This is why the small amount of custom statistical machinery is necessary.
+- We are not aware of a composable Python package for dense covariance maximum likelihood with a
+  separate known diagonal (D_c) per observation. This is not the result of an exhaustive search.
 
 The custom code is limited to the model-specific objective/gradient, leverage-aware moment
 correction, and heteroscedastic factor ECM. Standard eigendecomposition, Cholesky solves,
-optimization, truncated SVD, storage and plotting remain delegated to maintained libraries.
+optimization, truncated SVD and storage are delegated to NumPy, SciPy and AnnData.
 
 ## Name audit
 
-The working name `uncertaincov` was not retained. On 2026-09-23, the PyPI JSON endpoint for
-`noisecov` returned 404 and GitHub repository search showed no exact project using that name.
-`noisecov` was selected because it is short and describes covariance separation from known
-noise without implying a single-cell-only scope. Availability must be rechecked immediately
-before publication because names can be claimed at any time.
+The PyPI JSON endpoint for `noisecov` returned 404 on 2026-12-14. Availability must be rechecked
+immediately before publication because names can be claimed at any time.

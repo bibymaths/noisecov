@@ -16,7 +16,8 @@ $$
 
 with a positive diagonal in $L$, so every iterate is positive definite. Each
 $\Sigma+D_c$ is factorized by Cholesky decomposition. Quadratic forms and log determinants
-use solves and Cholesky diagonals; the implementation does not call a generic matrix inverse.
+use the inverse of each Cholesky factor and its diagonal. The factorizations are stacked and
+processed in blocks; $\Sigma+D_c$ itself is never inverted directly.
 
 The mean or covariate coefficient matrix is profiled exactly by generalized least squares at
 every covariance proposal. An analytic covariance gradient is then valid by the envelope
