@@ -94,7 +94,7 @@ def check_sd_calibration(
     p_value = np.minimum(p_value, 1.0)
     z = (X[:, 0] - X[:, 1]) / np.sqrt(errors[:, 0] ** 2 + errors[:, 1] ** 2)
     if X.shape[2] > 1:
-        correlation = np.corrcoef(z, rowvar=False)
+        correlation = np.atleast_2d(np.corrcoef(z, rowvar=False))
         largest = float(np.max(np.abs(correlation[np.triu_indices(X.shape[2], 1)])))
     else:
         largest = 0.0
