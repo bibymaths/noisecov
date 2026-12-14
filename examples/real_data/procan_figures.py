@@ -3,7 +3,8 @@
 Run after ``procan_analysis.py``:
     uv run --extra examples python examples/real_data/procan_figures.py
 
-Reads the committed JSON summaries and the locally cached strata.
+Reads the committed JSON summaries and the locally cached strata, and writes to
+``docs/images/procan``.
 """
 
 # ruff: noqa: I001  (procan_analysis must be imported before NumPy)
@@ -43,7 +44,9 @@ def style(axis: plt.Axes) -> None:
 
 
 def save(figure: plt.Figure, name: str) -> None:
-    figure.savefig(analysis.RESULTS / f"{name}.png", dpi=160)
+    directory = analysis.ROOT / "docs/images/procan"
+    directory.mkdir(parents=True, exist_ok=True)
+    figure.savefig(directory / f"{name}.png", dpi=160)
     plt.close(figure)
 
 

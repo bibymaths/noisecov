@@ -17,6 +17,7 @@ nav = [
   { "Factor Model" = "factor-model.md" },
   { "Correlation" = "correlation.md" },
   { "Single-cell / AnnData" = "single-cell.md" },
+  { "Real Data: Proteomics" = "real-data.md" },
   { "Choosing a Method" = "choosing-a-method.md" },
   { "Simulations" = "simulations.md" },
   { "API Reference" = "api.md" },
