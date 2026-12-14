@@ -5,8 +5,8 @@ Every noise-aware estimator takes `sd` on trust. If you have replicate measureme
 
 ```python
 result = nc.check_sd_calibration(replicates, sd)  # (observations, replicates, features)
-result.sd_scale      # per feature: multiply sd by this to match the replicates
-result.flagged       # chi-square test per feature, Bonferroni corrected
+result.sd_scale  # per feature: multiply sd by this to match the replicates
+result.flagged  # chi-square test per feature, Bonferroni corrected
 result.max_abs_noise_correlation
 ```
 

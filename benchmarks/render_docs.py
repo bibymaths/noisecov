@@ -181,9 +181,7 @@ def posterior(data: dict[str, Any]) -> str:
 
 def timings(threads: str) -> str:
     before, after = (
-        json.loads(
-            (ROOT / f"results/benchmarks/mle_{v}_threads-{threads}.json").read_text("utf-8")
-        )
+        json.loads((ROOT / f"results/benchmarks/mle_{v}_threads-{threads}.json").read_text("utf-8"))
         for v in ("before", "after")
     )
     header = [
