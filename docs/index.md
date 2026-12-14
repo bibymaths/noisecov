@@ -28,10 +28,8 @@ low-rank factor model. Every method takes an observations by features array.
 
 ## Install
 
-Until the first release on PyPI, install from the repository:
-
 ```bash
-uv add "noisecov @ git+https://github.com/bibymaths/noisecov"
+pip install noisecov      # or: uv add noisecov
 ```
 
 ## One-screen workflow

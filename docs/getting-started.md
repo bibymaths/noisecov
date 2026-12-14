@@ -2,16 +2,14 @@
 
 ## Installation
 
-`noisecov` is not on PyPI yet. Install it from the repository:
-
 ```bash
-uv add "noisecov @ git+https://github.com/bibymaths/noisecov"
+pip install noisecov      # or: uv add noisecov
 ```
 
 For H5AD integration:
 
 ```bash
-uv add "noisecov[anndata] @ git+https://github.com/bibymaths/noisecov"
+pip install "noisecov[anndata]"
 ```
 
 ## Inputs

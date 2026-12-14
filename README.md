@@ -18,29 +18,27 @@ Ordinary covariance treats all observed variation as real variation. When every
 observation × feature measurement has a known uncertainty, that mixes measurement noise with
 latent variation. `noisecov` estimates covariance after accounting for that uncertainty.
 
-For observation (c), the model is
+For observation $c$, the model is
 
 $$
 z_c \sim \mathcal N(\mu, \Sigma), \qquad
 x_c \mid z_c \sim \mathcal N(z_c, D_c),
 $$
 
-so (x_c \sim \mathcal N(\mu, \Sigma + D_c)). The target is the latent covariance
-(Sigma), not the covariance of the noisy observations. The common case is
-(D_c=\operatorname{diag}(\delta_{c1}^2,\ldots,\delta_{cG}^2)).
+so $x_c \sim \mathcal N(\mu, \Sigma + D_c)$. The target is the latent covariance
+$\Sigma$, not the covariance of the noisy observations. The common case is
+$D_c=\operatorname{diag}(\delta_{c1}^2,\ldots,\delta_{cG}^2)$.
 
 ## Install
 
-`noisecov` is not on PyPI yet. Install it from the repository:
-
 ```bash
-uv add "noisecov @ git+https://github.com/bibymaths/noisecov"
+pip install noisecov      # or: uv add noisecov
 ```
 
 AnnData support is optional:
 
 ```bash
-uv add "noisecov[anndata] @ git+https://github.com/bibymaths/noisecov"
+pip install "noisecov[anndata]"
 ```
 
 ## Minimal example
@@ -73,7 +71,7 @@ both are regularization choices rather than new biological information.
 > measurement and error layers. The corrected, maximum likelihood and factor estimators are
 > only valid for noisy measurements with known, independent noise. Posterior means are already
 > shrunk, so subtracting posterior variance can be worse than using the means uncorrected. See
-> [why](docs/single-cell.md#why-posterior-summaries-fail).
+> [why](https://bibymaths.github.io/noisecov/single-cell.html#why-posterior-summaries-fail).
 
 ```python
 result = nc.from_anndata(
@@ -119,9 +117,9 @@ not evidence about real data.
 <!-- END headline -->
 
 Reproduce with `uv run python benchmarks/multi_seed.py`
-([raw output](results/multi_seed_metrics.json)). The iterative fits use the same stopping
+([raw output](https://github.com/bibymaths/noisecov/blob/main/results/multi_seed_metrics.json)). The iterative fits use the same stopping
 tolerances as the single-seed example. Tightening them changes the factor model's error; see
-[simulations](docs/simulations.md), which also covers the cases where noise-aware estimation
+[simulations](https://bibymaths.github.io/noisecov/simulations.html), which also covers the cases where noise-aware estimation
 loses, including a misspecified `sd`.
 
 `examples/ground_truth_demo.py` draws one of these datasets (seed 2026) with a figure. It is
@@ -134,4 +132,4 @@ uv run --extra examples python examples/ground_truth_demo.py
 
 [Documentation](https://bibymaths.github.io/noisecov) ·
 [Repository](https://github.com/bibymaths/noisecov) ·
-[Citation](CITATION.cff)
+[Citation](https://github.com/bibymaths/noisecov/blob/main/CITATION.cff)
