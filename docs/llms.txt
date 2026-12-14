@@ -1,0 +1,46 @@
+# noisecov
+
+> Python package that estimates covariance among latent features when every measurement has a known, possibly different, Gaussian measurement error.
+
+`sd` is a standard deviation on the same scale as `X`, with shape (observations, features). Do not pass posterior means and standard deviations to the estimators. Noise correlated between features must be given as `error_cov`.
+
+## Overview
+
+- [index](https://bibymaths.github.io/noisecov/index.html): Overview and install
+
+## Get started
+
+- [getting-started](https://bibymaths.github.io/noisecov/getting-started.html): Inputs, outputs and first calls
+- [intents](https://bibymaths.github.io/noisecov/intents.html): Copyable snippets by task, with rules for using them
+- [choosing-a-method](https://bibymaths.github.io/noisecov/choosing-a-method.html): Which estimator to use
+- [single-cell](https://bibymaths.github.io/noisecov/single-cell.html): AnnData, and why posterior summaries must not be used as input
+
+## Estimators
+
+- [statistical-model](https://bibymaths.github.io/noisecov/statistical-model.html): The measurement-error model
+- [corrected-covariance](https://bibymaths.github.io/noisecov/corrected-covariance.html): The moment correction
+- [maximum-likelihood](https://bibymaths.github.io/noisecov/maximum-likelihood.html): Dense heteroscedastic maximum likelihood
+- [factor-model](https://bibymaths.github.io/noisecov/factor-model.html): Low-rank factor model
+- [correlation](https://bibymaths.github.io/noisecov/correlation.html): Latent correlation
+
+## Checking results
+
+- [uncertainty](https://bibymaths.github.io/noisecov/uncertainty.html): Intervals and how well they cover
+- [rank-selection](https://bibymaths.github.io/noisecov/rank-selection.html): Choosing the number of factors
+- [missing-values](https://bibymaths.github.io/noisecov/missing-values.html): Fitting with unmeasured values
+- [calibration](https://bibymaths.github.io/noisecov/calibration.html): Checking supplied error bars against replicates
+
+## Evidence and limits
+
+- [limitations](https://bibymaths.github.io/noisecov/limitations.html): Assumptions and failure cases
+- [simulations](https://bibymaths.github.io/noisecov/simulations.html): Results on data with known truth
+- [real-data](https://bibymaths.github.io/noisecov/real-data.html): Results on replicate proteomics data
+- [scaling](https://bibymaths.github.io/noisecov/scaling.html): Run time and memory
+- [theory](https://bibymaths.github.io/noisecov/theory.html): What is and is not established
+- [existing-tools](https://bibymaths.github.io/noisecov/existing-tools.html): Related software
+
+## Optional
+
+- [llms-full.txt](https://bibymaths.github.io/noisecov/llms-full.txt): all of the above and the API in one file
+- [api.json](https://bibymaths.github.io/noisecov/api.json): signatures, docstrings and task snippets as JSON
+- [API reference](https://bibymaths.github.io/noisecov/api.html): the same signatures as a web page
