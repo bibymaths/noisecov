@@ -13,6 +13,8 @@ def test_published_tables_match_committed_results():
         "docs/simulations.md",
         "docs/single-cell.md",
         "docs/scaling.md",
+        "docs/uncertainty.md",
+        "docs/rank-selection.md",
     ):
         assert "<!-- BEGIN " in (ROOT / path).read_text(encoding="utf-8"), path
     completed = subprocess.run(
