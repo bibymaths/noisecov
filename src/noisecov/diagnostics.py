@@ -93,9 +93,10 @@ def check_sd_calibration(
     p_value = 2 * np.minimum(stats.chi2.cdf(q, degrees), stats.chi2.sf(q, degrees))
     p_value = np.minimum(p_value, 1.0)
     z = (X[:, 0] - X[:, 1]) / np.sqrt(errors[:, 0] ** 2 + errors[:, 1] ** 2)
-    if X.shape[2] > 1:
-        correlation = np.atleast_2d(np.corrcoef(z, rowvar=False))
-        largest = float(np.max(np.abs(correlation[np.triu_indices(X.shape[2], 1)])))
+    varying = z[:, z.std(axis=0) > 0]  # a constant column has no correlation
+    if varying.shape[1] > 1:
+        correlation = np.atleast_2d(np.corrcoef(varying, rowvar=False))
+        largest = float(np.max(np.abs(correlation[np.triu_indices(varying.shape[1], 1)])))
     else:
         largest = 0.0
     return CalibrationResult(

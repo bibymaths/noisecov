@@ -52,8 +52,8 @@ Default BLAS threads:
 <!-- END timings-default -->
 
 - The speed-up is large when the number of features is small, where Python overhead dominated.
-- It shrinks as G grows and is essentially absent at G = 100 with one thread: there the time is
-  spent inside LAPACK either way.
+- It shrinks as G grows and is essentially absent at G = 100 with one thread: we expect the time there to be
+  spent mostly inside LAPACK either way, though this was not profiled.
 - Peak traced memory is **higher** after the change at most sizes. `tracemalloc` does not
   necessarily see allocations made inside compiled libraries, so read it as indicative only.
 

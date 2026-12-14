@@ -60,8 +60,10 @@ def select_n_factors(
     X_array, sd_array = validate_X_sd(X, sd)
     n_observations, n_features = X_array.shape
     Q = None if covariates is None else as_dense_2d(covariates, name="covariates")
-    if method == "cv" and not 2 <= folds <= n_observations:
-        raise ValueError("folds must be between 2 and the number of observations.")
+    if method == "cv" and not 2 <= folds <= n_observations // 2:
+        raise ValueError(
+            "folds must be at least 2 and leave at least two observations in every test fold."
+        )
     assignment = np.random.default_rng(random_state).permutation(n_observations) % folds
 
     scores: dict[int, float] = {}

@@ -74,3 +74,12 @@ def test_invalid_input():
         nc.check_sd_calibration(X, 0 * sd)
     with pytest.raises(ValueError, match="shape"):
         nc.check_sd_calibration(X, sd[:, :2])
+
+
+def test_identical_replicates_of_one_feature_do_not_hide_other_correlations():
+    rng = np.random.default_rng(0)
+    replicates = rng.standard_normal((200, 2, 3))
+    replicates[:, :, 1] += replicates[:, :, 0]
+    replicates[:, 1, 2] = replicates[:, 0, 2]
+    result = nc.check_sd_calibration(replicates, np.ones_like(replicates))
+    assert result.max_abs_noise_correlation > 0.5

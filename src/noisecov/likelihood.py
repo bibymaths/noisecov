@@ -13,6 +13,7 @@ from ._validation import (
     as_dense_2d,
     measurement_variances,
     require_dense_budget,
+    require_identified_mean,
     require_observed_features,
     validate_partial,
 )
@@ -234,13 +235,22 @@ class HeteroscedasticGaussianCovariance:
     def _pairwise_start(
         self,
         X: FloatArray,
+        design: FloatArray,
         diagonal_errors: FloatArray | None,
         full_errors: FloatArray | None,
         observed: NDArray[np.bool_],
     ) -> FloatArray:
         """Starting value from pairwise-available moments, clipped to be positive."""
         counts = observed.sum(axis=0)
-        centered = np.where(observed, X - X.sum(axis=0) / counts, 0.0)
+        # Remove the mean model first, or covariate effects end up in the start value.
+        if design.shape[1]:
+            residuals = np.empty_like(X)
+            for feature, rows in enumerate(observed.T):
+                coefficients = np.linalg.lstsq(design[rows], X[rows, feature], rcond=None)[0]
+                residuals[:, feature] = X[:, feature] - design @ coefficients
+        else:
+            residuals = X
+        centered = np.where(observed, residuals, 0.0)
         mask = observed.astype(np.float64)
         moments = centered.T @ centered / np.maximum(mask.T @ mask - 1, 1)
         if diagonal_errors is not None:
@@ -286,6 +296,8 @@ class HeteroscedasticGaussianCovariance:
         )
         if design.shape[1] and np.linalg.matrix_rank(design) < design.shape[1]:
             raise ValueError("The mean-model design matrix is rank deficient.")
+        if observed is not None:
+            require_identified_mean(design, observed)
         if design.shape[1] * n_features > 2_000:
             raise MemoryError(
                 "The profiled GLS mean model is too large. Reduce covariates/features "
@@ -293,7 +305,7 @@ class HeteroscedasticGaussianCovariance:
             )
 
         if initial_covariance is None and observed is not None:
-            initial = self._pairwise_start(X_array, diagonal_errors, full_errors, observed)
+            initial = self._pairwise_start(X_array, design, diagonal_errors, full_errors, observed)
         elif initial_covariance is None:
             initial = corrected_covariance(
                 X_array,
@@ -395,10 +407,20 @@ class HeteroscedasticGaussianCovariance:
         design = prepare_design_matrix(
             covariates, n_observations=n_observations, fit_intercept=self.fit_intercept
         )
+        if observed is not None:
+            require_identified_mean(design, observed)
         unavailable = np.full((n_features, n_features), np.nan)
-        smallest = np.linalg.eigvalsh(self.covariance_)[0]
-        floor = max(10 * self.min_variance, 1e-4 * np.trace(self.covariance_) / n_features)
-        if smallest <= floor:
+        # Unit-free: compare each variance with its total variance, then test the
+        # correlation matrix.
+        variances = np.diag(self.covariance_)
+        if diagonal_errors is not None:
+            errors = diagonal_errors
+        else:
+            assert full_errors is not None
+            errors = np.einsum("cii->ci", full_errors)
+        noise = errors.sum(axis=0) / (n_observations if observed is None else observed.sum(axis=0))
+        floor = np.maximum(10 * self.min_variance, 1e-4 * (variances + noise))
+        if np.any(variances <= floor) or np.linalg.eigvalsh(self.correlation_)[0] <= 1e-4:
             warnings.warn(
                 "The estimate is at the boundary of the positive-definite cone; "
                 "observed-information standard errors do not apply.",
@@ -474,6 +496,8 @@ class HeteroscedasticGaussianCovariance:
             n_observations=X_array.shape[0],
             fit_intercept=self.fit_intercept,
         )
+        if observed is not None:
+            require_identified_mean(design, observed)
         objective, _ = self._objective(
             self._pack_cholesky(self.cholesky_),
             X_array,

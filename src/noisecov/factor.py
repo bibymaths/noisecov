@@ -11,6 +11,7 @@ from scipy.sparse.linalg import svds
 
 from ._validation import (
     require_dense_budget,
+    require_identified_mean,
     require_observed_features,
     validate_partial,
     validate_X_sd,
@@ -195,6 +196,8 @@ class HeteroscedasticFactorAnalysis:
         )
         if design.shape[1] and np.linalg.matrix_rank(design) < design.shape[1]:
             raise ValueError("The mean-model design matrix is rank deficient.")
+        if observed is not None:
+            require_identified_mean(design, observed)
         coefficients, loadings, noise_variance = self._initialize(
             X_array, sd_array, design, observed
         )

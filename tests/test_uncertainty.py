@@ -115,3 +115,17 @@ def test_bootstrap_accepts_full_error_covariance(method):
     )
     np.testing.assert_allclose(result.estimate, nc.corrected_covariance(X, sd))
     assert np.all(result.standard_error > 0)
+
+
+def test_standard_errors_do_not_depend_on_feature_units():
+    sim = nc.simulate_measurement_error(2000, 3, random_state=2)
+    scale = np.array([1000.0, 1.0, 1.0])
+    base = nc.HeteroscedasticGaussianCovariance().fit(sim.X, sim.sd)
+    scaled = nc.HeteroscedasticGaussianCovariance(tolerance=1e-12).fit(
+        sim.X * scale, sim.sd * scale
+    )
+    np.testing.assert_allclose(
+        scaled.covariance_standard_errors(sim.X * scale, sim.sd * scale),
+        base.covariance_standard_errors(sim.X, sim.sd) * np.outer(scale, scale),
+        rtol=0.05,
+    )

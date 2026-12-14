@@ -22,6 +22,10 @@ $$
 - Ignoring the reason a value is missing is justified only when data are **missing at random**
   ([Rubin, 1976](https://doi.org/10.1093/biomet/63.3.581)). If low values go unmeasured more
   often, as in much mass-spectrometry data, estimates are biased, and nothing here detects it.
+- With covariates, every mean coefficient must be estimable from each feature's measured
+  rows (for example, a feature measured in only one of two groups is rejected). The dense
+  `score` and `covariance_standard_errors` re-estimate the mean, so the same applies to the
+  data passed to them.
 - Every feature must be measured in at least two observations. Two features never measured
   together have no information about their covariance; the fit does not warn about this.
 - `corrected_covariance`, `naive_covariance`, `from_anndata`, `bootstrap_covariance` and

@@ -175,3 +175,19 @@ def require_observed_features(observed: NDArray[np.bool_]) -> None:
         raise ValueError(
             f"Every feature must be measured in at least two observations; see {rare.tolist()}."
         )
+
+
+def require_identified_mean(design: FloatArray, observed: NDArray[np.bool_]) -> None:
+    """Every mean-model coefficient must be estimable from each feature's measured rows."""
+    if not design.shape[1]:
+        return
+    patterns, inverse = np.unique(observed.T, axis=0, return_inverse=True)
+    deficient = np.array(
+        [np.linalg.matrix_rank(design[rows]) < design.shape[1] for rows in patterns]
+    )
+    features = np.flatnonzero(deficient[inverse.ravel()])
+    if features.size:
+        raise ValueError(
+            "The mean model cannot be estimated from the measured values of features "
+            f"{features.tolist()}."
+        )

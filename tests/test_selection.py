@@ -50,3 +50,9 @@ def test_selection_validates_arguments(sim):
         nc.select_n_factors(sim.X, sim.sd, ranks=[])
     with pytest.raises(ValueError, match="folds"):
         nc.select_n_factors(sim.X, sim.sd, ranks=[1], folds=1)
+
+
+def test_cv_rejects_folds_that_leave_a_single_test_observation():
+    sim = nc.simulate_measurement_error(9, 6, random_state=0)
+    with pytest.raises(ValueError, match="folds"):
+        nc.select_n_factors(sim.X, sim.sd, [1], folds=5)

@@ -136,3 +136,43 @@ def test_factor_likelihood_never_decreases(sim):
     X, sd = punch(sim.X, sim.sd)
     history = FA(2, allow_missing=True, tolerance=1e-10).fit(X, sd).log_likelihood_history_
     assert np.all(np.diff(history) <= 1e-6 * np.abs(history[:-1]))
+
+
+def test_covariate_effect_does_not_leak_into_the_start_value():
+    sim = nc.simulate_measurement_error(600, 5, random_state=7)
+    q = np.random.default_rng(0).normal(size=(600, 1))
+    X = sim.X + 1000.0 * q
+    complete = nc.HeteroscedasticGaussianCovariance().fit(X, sim.sd, covariates=q)
+    partial = X.copy()
+    partial[0, 0] = np.nan
+    missing = nc.HeteroscedasticGaussianCovariance(allow_missing=True).fit(
+        partial, sim.sd, covariates=q
+    )
+    np.testing.assert_allclose(missing.covariance_, complete.covariance_, atol=0.02)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        nc.HeteroscedasticGaussianCovariance(allow_missing=True),
+        nc.HeteroscedasticFactorAnalysis(1, allow_missing=True),
+    ],
+)
+def test_unidentified_mean_coefficient_is_an_error(model):
+    sim = nc.simulate_measurement_error(60, 4, random_state=1)
+    group = np.repeat([0.0, 1.0], 30)[:, None]
+    X = sim.X.copy()
+    X[:30, 2] = np.nan  # feature 2 is only measured in the second group
+    with pytest.raises(ValueError, match=r"mean model.*\[2\]"):
+        model.fit(X, sim.sd, covariates=group)
+
+
+def test_dense_score_names_a_feature_the_scored_batch_never_measures():
+    sim = nc.simulate_measurement_error(100, 4, random_state=2)
+    model = nc.HeteroscedasticGaussianCovariance(allow_missing=True).fit(sim.X, sim.sd)
+    batch = sim.X[:20].copy()
+    batch[:, 1] = np.nan
+    with pytest.raises(ValueError, match=r"mean model.*\[1\]"):
+        model.score(batch, sim.sd[:20])
+    with pytest.raises(ValueError, match=r"mean model.*\[1\]"):
+        model.covariance_standard_errors(batch, sim.sd[:20])
