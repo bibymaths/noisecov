@@ -131,3 +131,47 @@ def measurement_variances(
         max_bytes=max_bytes,
     )
     return None, full
+
+
+def validate_partial(
+    X: Any,
+    sd: Any | None,
+    error_cov: Any | None,
+    *,
+    max_bytes: int,
+) -> tuple[FloatArray, FloatArray | None, FloatArray | None, NDArray[np.bool_]]:
+    """Validate data in which NaN entries of ``X`` mark values that were not measured.
+
+    Returns ``X`` with zeros at unmeasured entries, the diagonal variances or full
+    covariances with those entries zeroed, and the boolean mask of measured entries.
+    """
+    if (sd is None) == (error_cov is None):
+        raise ValueError("Provide exactly one of sd or error_cov.")
+    array = np.asarray(X.toarray() if sparse.issparse(X) else X, dtype=np.float64)
+    if array.ndim != 2:
+        raise ValueError(f"X must be two-dimensional; got shape {array.shape}.")
+    require_dense_budget(array.shape, max_bytes=max_bytes, purpose="using X")
+    observed = ~np.isnan(array)
+    filled = as_dense_2d(np.where(observed, array, 0.0), name="X", max_bytes=max_bytes)
+    if sd is not None:
+        errors = np.asarray(sd.toarray() if sparse.issparse(sd) else sd, dtype=np.float64)
+        if errors.shape == array.shape:
+            errors = np.where(observed, errors, 0.0)
+        _, checked = validate_X_sd(filled, errors, max_bytes=max_bytes)
+        return filled, checked**2, None, observed
+    full = np.asarray(error_cov, dtype=np.float64)
+    if full.shape == (*array.shape, array.shape[1]):
+        full = np.where(observed[:, :, None] & observed[:, None, :], full, 0.0)
+    full = validate_error_covariance(
+        full, n_observations=array.shape[0], n_features=array.shape[1], max_bytes=max_bytes
+    )
+    return filled, None, full, observed
+
+
+def require_observed_features(observed: NDArray[np.bool_]) -> None:
+    """Every feature must be measured often enough to have a mean and a variance."""
+    rare = np.flatnonzero(observed.sum(axis=0) < 2)
+    if rare.size:
+        raise ValueError(
+            f"Every feature must be measured in at least two observations; see {rare.tolist()}."
+        )

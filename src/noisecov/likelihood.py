@@ -9,7 +9,13 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import linalg, optimize
 
-from ._validation import as_dense_2d, measurement_variances, require_dense_budget
+from ._validation import (
+    as_dense_2d,
+    measurement_variances,
+    require_dense_budget,
+    require_observed_features,
+    validate_partial,
+)
 from .correlation import covariance_to_correlation
 from .covariance import corrected_covariance
 from .preprocessing import prepare_design_matrix
@@ -45,6 +51,10 @@ class HeteroscedasticGaussianCovariance:
         Guard for dense intermediate allocations.
     verbose
         Pass optimizer progress to SciPy.
+    allow_missing
+        Treat NaN entries of ``X`` as not measured. Each observation then contributes the
+        marginal density of its measured features, and ``sd`` or ``error_cov`` entries
+        for unmeasured values are ignored. This assumes values are missing at random.
     """
 
     def __init__(
@@ -56,6 +66,7 @@ class HeteroscedasticGaussianCovariance:
         fit_intercept: bool = True,
         max_dense_bytes: int = 512 * 1024**2,
         verbose: bool = False,
+        allow_missing: bool = False,
     ) -> None:
         if max_iter < 1:
             raise ValueError("max_iter must be positive.")
@@ -69,6 +80,7 @@ class HeteroscedasticGaussianCovariance:
         self.fit_intercept = fit_intercept
         self.max_dense_bytes = max_dense_bytes
         self.verbose = verbose
+        self.allow_missing = allow_missing
 
     @staticmethod
     def _pack_cholesky(cholesky: FloatArray) -> FloatArray:
@@ -87,17 +99,38 @@ class HeteroscedasticGaussianCovariance:
         result[diagonal] = np.exp(result[diagonal])
         return result
 
+    def _data(
+        self,
+        X: ArrayLike,
+        sd: ArrayLike | None,
+        error_cov: ArrayLike | None,
+    ) -> tuple[FloatArray, FloatArray | None, FloatArray | None, NDArray[np.bool_] | None]:
+        """Validated data, variances and (with ``allow_missing``) the measured mask."""
+        if self.allow_missing:
+            filled, diagonal, full, observed = validate_partial(
+                X, sd, error_cov, max_bytes=self.max_dense_bytes
+            )
+            return filled, diagonal, full, None if observed.all() else observed
+        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        diagonal_errors, full_errors = measurement_variances(
+            X_array, sd, error_cov, max_bytes=self.max_dense_bytes
+        )
+        return X_array, diagonal_errors, full_errors, None
+
     @staticmethod
     def _inverse_cholesky(
         covariance: FloatArray,
         diagonal_errors: FloatArray | None,
         full_errors: FloatArray | None,
         n_observations: int,
+        observed: NDArray[np.bool_] | None = None,
     ) -> tuple[FloatArray, FloatArray]:
         """Stack ``inv(chol(Sigma + D_c))`` and the log determinants.
 
         Observations are processed in blocks so that temporary arrays stay small; the
         returned ``(C, G, G)`` stack satisfies ``(Sigma + D_c)^-1 = W_c.T @ W_c``.
+        With ``observed``, the identity holds for the measured block of each
+        observation and ``W_c`` has zero rows and columns elsewhere.
         """
         n_features = covariance.shape[0]
         block = max(1, _BLOCK_BYTES // (8 * n_features**2))
@@ -112,10 +145,18 @@ class HeteroscedasticGaussianCovariance:
             else:
                 assert full_errors is not None
                 total = covariance + full_errors[start:stop]
+            if observed is not None:
+                # Unmeasured features become independent unit-variance placeholders,
+                # which add nothing to the log determinant; they are zeroed below.
+                mask = observed[start:stop]
+                total *= mask[:, :, None] & mask[:, None, :]
+                total[:, index, index] += ~mask
             cholesky = np.linalg.cholesky(total)
             diagonal = np.diagonal(cholesky, axis1=1, axis2=2)
             log_determinants[start:stop] = 2.0 * np.log(diagonal).sum(axis=1)
             whiteners[start:stop] = np.tril(np.linalg.inv(cholesky))
+            if observed is not None:
+                whiteners[start:stop] *= observed[start:stop][:, None, :]
         return whiteners, log_determinants
 
     @staticmethod
@@ -156,6 +197,7 @@ class HeteroscedasticGaussianCovariance:
         design: FloatArray,
         diagonal_errors: FloatArray | None,
         full_errors: FloatArray | None,
+        observed: NDArray[np.bool_] | None = None,
     ) -> tuple[float, FloatArray]:
         n_observations, n_features = X.shape
         latent_cholesky = self._unpack_cholesky(parameters, n_features)
@@ -163,15 +205,15 @@ class HeteroscedasticGaussianCovariance:
         covariance.flat[:: n_features + 1] += self.min_variance
 
         whiteners, log_determinants = self._inverse_cholesky(
-            covariance, diagonal_errors, full_errors, n_observations
+            covariance, diagonal_errors, full_errors, n_observations, observed
         )
         coefficients = self._profile_coefficients(X, design, whiteners)
         fitted = design @ coefficients if design.shape[1] else np.zeros_like(X)
         whitened = np.einsum("cij,cj->ci", whiteners, X - fitted, optimize=True)
         solved = np.einsum("cij,ci->cj", whiteners, whitened, optimize=True)
-        constant = n_features * np.log(2.0 * np.pi)
+        n_measured = X.size if observed is None else int(observed.sum())
         negative_log_likelihood = 0.5 * (
-            n_observations * constant + log_determinants.sum() + np.sum(whitened**2)
+            n_measured * np.log(2.0 * np.pi) + log_determinants.sum() + np.sum(whitened**2)
         )
         # sum_c (Sigma + D_c)^-1 is the cross-product of the stacked whiteners.
         stacked = whiteners.reshape(n_observations * n_features, n_features)
@@ -189,6 +231,28 @@ class HeteroscedasticGaussianCovariance:
             gradient_parameters / n_observations,
         )
 
+    def _pairwise_start(
+        self,
+        X: FloatArray,
+        diagonal_errors: FloatArray | None,
+        full_errors: FloatArray | None,
+        observed: NDArray[np.bool_],
+    ) -> FloatArray:
+        """Starting value from pairwise-available moments, clipped to be positive."""
+        counts = observed.sum(axis=0)
+        centered = np.where(observed, X - X.sum(axis=0) / counts, 0.0)
+        mask = observed.astype(np.float64)
+        moments = centered.T @ centered / np.maximum(mask.T @ mask - 1, 1)
+        if diagonal_errors is not None:
+            noise = diagonal_errors.sum(axis=0) / counts
+        else:
+            assert full_errors is not None
+            noise = np.einsum("cii->i", full_errors) / counts
+        moments[np.diag_indices_from(moments)] -= noise
+        return repair_covariance(
+            moments, method="clip", min_eigenvalue=max(self.min_variance, 1e-6)
+        )
+
     def fit(
         self,
         X: ArrayLike,
@@ -203,13 +267,12 @@ class HeteroscedasticGaussianCovariance:
         Supply exactly one of ``sd`` or ``error_cov``. Full measurement-error
         covariance is supported for moderate feature counts.
         """
-        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        X_array, diagonal_errors, full_errors, observed = self._data(X, sd, error_cov)
         n_observations, n_features = X_array.shape
         if n_observations < 2:
             raise ValueError("At least two observations are required.")
-        diagonal_errors, full_errors = measurement_variances(
-            X_array, sd, error_cov, max_bytes=self.max_dense_bytes
-        )
+        if observed is not None:
+            require_observed_features(observed)
         require_dense_budget(
             (n_features, n_features),
             max_bytes=self.max_dense_bytes,
@@ -229,7 +292,9 @@ class HeteroscedasticGaussianCovariance:
                 "or residualize with a scientifically justified external model."
             )
 
-        if initial_covariance is None:
+        if initial_covariance is None and observed is not None:
+            initial = self._pairwise_start(X_array, diagonal_errors, full_errors, observed)
+        elif initial_covariance is None:
             initial = corrected_covariance(
                 X_array,
                 None if diagonal_errors is None else np.sqrt(diagonal_errors),
@@ -262,7 +327,7 @@ class HeteroscedasticGaussianCovariance:
         result = optimize.minimize(
             self._objective,
             packed,
-            args=(X_array, design, diagonal_errors, full_errors),
+            args=(X_array, design, diagonal_errors, full_errors, observed),
             method="L-BFGS-B",
             jac=True,
             bounds=bounds,
@@ -278,7 +343,7 @@ class HeteroscedasticGaussianCovariance:
 
         # Recompute profiled coefficients at the optimum for public attributes.
         whiteners, _ = self._inverse_cholesky(
-            covariance, diagonal_errors, full_errors, n_observations
+            covariance, diagonal_errors, full_errors, n_observations, observed
         )
         coefficients = self._profile_coefficients(X_array, design, whiteners)
         fitted = design @ coefficients if design.shape[1] else np.zeros_like(X_array)
@@ -317,13 +382,10 @@ class HeteroscedasticGaussianCovariance:
         """
         if not hasattr(self, "covariance_"):
             raise RuntimeError("fit must be called before covariance_standard_errors.")
-        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        X_array, diagonal_errors, full_errors, observed = self._data(X, sd, error_cov)
         n_observations, n_features = X_array.shape
         if n_features != self.n_features_in_:
             raise ValueError("X has a different feature count from the fitted model.")
-        diagonal_errors, full_errors = measurement_variances(
-            X_array, sd, error_cov, max_bytes=self.max_dense_bytes
-        )
         require_dense_budget(
             (max(n_observations, n_features**2), n_features, n_features),
             max_bytes=self.max_dense_bytes,
@@ -346,7 +408,7 @@ class HeteroscedasticGaussianCovariance:
             return unavailable
 
         whiteners, _ = self._inverse_cholesky(
-            self.covariance_, diagonal_errors, full_errors, n_observations
+            self.covariance_, diagonal_errors, full_errors, n_observations, observed
         )
         coefficients = self._profile_coefficients(X_array, design, whiteners)
         fitted = design @ coefficients if design.shape[1] else np.zeros_like(X_array)
@@ -404,12 +466,9 @@ class HeteroscedasticGaussianCovariance:
         """
         if not hasattr(self, "covariance_"):
             raise RuntimeError("fit must be called before score.")
-        X_array = as_dense_2d(X, name="X", max_bytes=self.max_dense_bytes)
+        X_array, diagonal_errors, full_errors, observed = self._data(X, sd, error_cov)
         if X_array.shape[1] != self.n_features_in_:
             raise ValueError("X has a different feature count from the fitted model.")
-        diagonal_errors, full_errors = measurement_variances(
-            X_array, sd, error_cov, max_bytes=self.max_dense_bytes
-        )
         design = prepare_design_matrix(
             covariates,
             n_observations=X_array.shape[0],
@@ -421,6 +480,7 @@ class HeteroscedasticGaussianCovariance:
             design,
             diagonal_errors,
             full_errors,
+            observed,
         )
         return -objective
 
@@ -434,4 +494,5 @@ class HeteroscedasticGaussianCovariance:
             "fit_intercept": self.fit_intercept,
             "max_dense_bytes": self.max_dense_bytes,
             "verbose": self.verbose,
+            "allow_missing": self.allow_missing,
         }
