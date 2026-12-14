@@ -79,6 +79,11 @@ probes, almost uniformly so before normalisation, and their tails are very far f
 On the raw ratios the estimated noise variance is as large as the whole within-plate variance
 for about a quarter of the probes; the diagonal correction then leaves those with none.
 
+![Noise correlation, standardised differences and noise variance per probe](images/p100/assumptions.png)
+
+The middle row shows values between −6 and 6 only. The bottom row uses all conditions: probes
+near or above the line have noise variance as large as their whole within-plate variance.
+
 ## Error against the reference
 
 Lower is better for the first three columns, higher for Spearman, and 1 is ideal for the trace
@@ -142,6 +147,8 @@ read the intervals as a guide to variability rather than as centred on the point
 | Factor (diagonal) | Spearman | -0.102 | -0.073 | [-0.137, -0.029] |
 
 <!-- END p100-bootstrap -->
+
+![Paired differences from the naive estimator, with point estimates](images/p100/paired_differences.png)
 
 ## Checks
 
@@ -242,5 +249,6 @@ covariance, so the reference does carry structure shared between replicates.
 ```bash
 uv run python scripts/download_lincs_p100.py
 uv run --extra examples python examples/real_data/p100_analysis.py   # about 30 minutes
+uv run --extra examples python examples/real_data/p100_figures.py
 uv run python examples/real_data/p100_tables.py
 ```
