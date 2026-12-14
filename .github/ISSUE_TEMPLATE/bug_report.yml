@@ -1,0 +1,28 @@
+name: Bug report
+description: Something raises, or returns a wrong result
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal example
+      description: >-
+        Code that shows the problem, ideally on data from `simulate_measurement_error`. Do not
+        paste data you are not allowed to share.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Versions
+      description: noisecov, Python, NumPy, SciPy and operating system.
+    validations:
+      required: true

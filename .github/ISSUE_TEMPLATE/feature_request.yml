@@ -1,0 +1,21 @@
+name: Feature request
+description: Propose an estimator, a diagnostic or a change in behaviour
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to estimate, and what is in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: Model and assumptions
+      description: The quantity, the assumptions about the measurement error, and any reference.
+  - type: textarea
+    id: validation
+    attributes:
+      label: How it could be tested
+      description: A simulation with known truth, or data with replicates.
