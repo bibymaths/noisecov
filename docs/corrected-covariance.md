@@ -24,6 +24,11 @@ subtracted. Off-diagonal covariance is already unbiased under independent zero-m
 - `nearest`: apply Higham-style alternating projections while preserving the feasible,
   non-negative diagonal.
 
+Clipping can leave a feature with a latent variance of zero, or one that is only rounding
+noise. Its correlations are undefined or meaningless. Use
+`covariance_to_correlation(cov, min_variance=..., invalid="nan")` to mark them.
+`from_anndata` returns NaN correlations for features without positive variance.
+
 An indefinite result may reflect small samples, excessive/noisy supplied error bars, or model
 misspecification. Repair changes the estimator; it does not validate the assumptions.
 

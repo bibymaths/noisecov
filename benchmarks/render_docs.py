@@ -14,7 +14,14 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCUMENTS = ("README.md", "docs/simulations.md", "docs/single-cell.md")
+DOCUMENTS = (
+    "README.md",
+    "docs/simulations.md",
+    "docs/single-cell.md",
+    "docs/scaling.md",
+    "docs/uncertainty.md",
+    "docs/rank-selection.md",
+)
 LABELS = {
     "naive": "Naive",
     "corrected": "Corrected",
@@ -179,6 +186,81 @@ def posterior(data: dict[str, Any]) -> str:
     return _table(header, rows)
 
 
+def timings(threads: str) -> str:
+    before, after = (
+        json.loads((ROOT / f"results/benchmarks/mle_{v}_threads-{threads}.json").read_text("utf-8"))
+        for v in ("before", "after")
+    )
+    header = [
+        "Cells, features",
+        "Objective before (s)",
+        "Objective after (s)",
+        "10-iteration fit before / after (s)",
+        "Peak traced MiB before / after",
+    ]
+    rows = [
+        [
+            f"{b['n_cells']}, {b['n_features']}",
+            f"{b['objective_median_seconds']:.4f}",
+            f"{a['objective_median_seconds']:.4f}",
+            f"{b['fit']['seconds']:.2f} / {a['fit']['seconds']:.2f}",
+            f"{b['fit']['peak_mib']:.0f} / {a['fit']['peak_mib']:.0f}",
+        ]
+        for b, a in zip(before["cases"], after["cases"], strict=True)
+    ]
+    return _table(header, rows)
+
+
+def coverage(data: dict[str, Any]) -> str:
+    methods = {
+        "ml_information": "ML, information",
+        "corrected_nonparametric": "Corrected, nonparametric",
+        "corrected_parametric": "Corrected, parametric",
+        "ml_nonparametric": "ML, nonparametric",
+    }
+    header = [
+        "Noise scale, observations",
+        *methods.values(),
+        "Datasets with an information interval",
+    ]
+    rows = []
+    for record in data["conditions"]:
+        condition, summary = record["condition"], record["summary"]
+        cells = [
+            f"{100 * summary[m]['coverage_variances']:.0f}% / "
+            f"{100 * summary[m]['coverage_covariances']:.0f}%"
+            for m in methods
+        ]
+        rows.append(
+            [
+                f"{condition['noise_scale']:g}, {condition['n_cells']}",
+                *cells,
+                _percent(summary["ml_information"]["fraction_with_interval"]),
+            ]
+        )
+    return _table(header, rows)
+
+
+def rank_selection(data: dict[str, Any]) -> str:
+    header = [
+        "True rank, observations",
+        "Held-out likelihood: exact",
+        "chosen (seeds)",
+        "BIC: exact",
+        "chosen (seeds)",
+    ]
+    rows = []
+    for record in data["conditions"]:
+        condition = record["condition"]
+        row = [f"{condition['rank']}, {condition['n_cells']}"]
+        for method in ("cv", "bic"):
+            entry = record["summary"][method]
+            chosen = ", ".join(f"{rank} ({n})" for rank, n in entry["counts"].items())
+            row += [_percent(entry["fraction_exact"]), chosen]
+        rows.append(row)
+    return _table(header, rows)
+
+
 def blocks() -> dict[str, str]:
     multi = json.loads((ROOT / "results/multi_seed_metrics.json").read_text(encoding="utf-8"))
     sweep = json.loads((ROOT / "results/sweep_metrics.json").read_text(encoding="utf-8"))
@@ -187,6 +269,14 @@ def blocks() -> dict[str, str]:
         "headline": headline(multi),
         "tolerance": tolerance(multi),
         "posterior": posterior(summaries),
+        "timings-1": timings("1"),
+        "timings-default": timings("default"),
+        "coverage": coverage(
+            json.loads((ROOT / "results/uncertainty_coverage.json").read_text("utf-8"))
+        ),
+        "rank-selection": rank_selection(
+            json.loads((ROOT / "results/rank_selection.json").read_text("utf-8"))
+        ),
     }
     out.update({f"sweep-{name}": sweep_family(sweep, name) for name in FAMILIES})
     return out
