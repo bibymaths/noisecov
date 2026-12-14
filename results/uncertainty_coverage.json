@@ -4,7 +4,7 @@
   "numpy": "2.5.3",
   "scipy": "1.18.1",
   "platform": "Linux-7.3.8-300.fc45.x86_64-x86_64-with-glibc2.44",
-  "git": "191d2e0"
+  "git": "735d12b"
  },
  "n_features": 5,
  "settings": {
@@ -165,11 +165,11 @@
    },
    "summary": {
     "ml_information": {
-     "datasets": 86,
-     "fraction_with_interval": 0.2866666666666667,
-     "coverage_variances": 0.9511627906976744,
-     "coverage_covariances": 0.9523255813953488,
-     "median_se_over_empirical_sd": 0.9988337726021168
+     "datasets": 87,
+     "fraction_with_interval": 0.29,
+     "coverage_variances": 0.9517241379310345,
+     "coverage_covariances": 0.9528735632183908,
+     "median_se_over_empirical_sd": 1.0032473706725424
     },
     "corrected_nonparametric": {
      "datasets": 300,
@@ -201,11 +201,11 @@
    },
    "summary": {
     "ml_information": {
-     "datasets": 250,
-     "fraction_with_interval": 0.8333333333333334,
-     "coverage_variances": 0.9544,
-     "coverage_covariances": 0.9484,
-     "median_se_over_empirical_sd": 0.9596688868543444
+     "datasets": 251,
+     "fraction_with_interval": 0.8366666666666667,
+     "coverage_variances": 0.9537848605577689,
+     "coverage_covariances": 0.9482071713147411,
+     "median_se_over_empirical_sd": 0.9580314557377286
     },
     "corrected_nonparametric": {
      "datasets": 300,
