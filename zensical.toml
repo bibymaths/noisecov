@@ -39,6 +39,7 @@ nav = [
   { "Evidence and limits" = [
     { "Assumptions and limitations" = "limitations.md" },
     { "Simulations" = "simulations.md" },
+    { "Real data: proteomics" = "real-data.md" },
     { "Scaling" = "scaling.md" },
     { "Theory" = "theory.md" },
     { "Existing tools" = "existing-tools.md" },

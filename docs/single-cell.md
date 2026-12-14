@@ -30,6 +30,9 @@ Sparse input layers are accepted, but the selected measurement/error blocks are 
 The package estimates memory before dense covariance allocation. Select highly variable or
 otherwise hypothesis-relevant genes before dense estimation.
 
+The estimators are tried on real replicate measurements in
+[real data](real-data.md), where correlated noise limits what a per-feature `sd` can do.
+
 ## Why posterior summaries fail
 
 The law of total variance gives
