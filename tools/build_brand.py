@@ -60,19 +60,24 @@ def mark(prefix: str) -> str:
 <clipPath id="{prefix}-tile"><rect width="512" height="512" rx="104"/></clipPath>
 </defs>
 <g clip-path="url(#{prefix}-tile)"><rect width="512" height="512" fill="{NAVY}"/>
-<path d="M64 0V512M0 64H512M256 0V512M0 256H512M448 0V512M0 448H512M0 0L512 512M512 0L0 512" stroke="{GRID}" stroke-width="3" fill="none"/></g>
-<path d="{gear(256, 232, 199, 172)}" fill="{COPPER}" fill-rule="evenodd" stroke="{COPPER_DARK}" stroke-width="6" stroke-linejoin="round"/>
+<path d="M64 0V512M0 64H512M256 0V512M0 256H512M448 0V512M0 448H512M0 0L512 512M512 0L0 512"
+stroke="{GRID}" stroke-width="3" fill="none"/></g>
+<path d="{gear(256, 232, 199, 172)}" fill="{COPPER}" fill-rule="evenodd"
+stroke="{COPPER_DARK}" stroke-width="6" stroke-linejoin="round"/>
 <circle cx="256" cy="256" r="172" fill="{NAVY}"/>
 <g clip-path="url(#{prefix}-in)">
-<ellipse cx="256" cy="256" rx="152" ry="96" transform="rotate(-32 256 256)" fill="{BLUE}" fill-opacity="0.16" stroke="{STEEL}" stroke-width="7" stroke-dasharray="20 16"/>
-<ellipse cx="256" cy="256" rx="118" ry="48" transform="rotate(-32 256 256)" fill="{TEAL}" fill-opacity="0.18" stroke="url(#{prefix}-latent)" stroke-width="18"/>
+<ellipse cx="256" cy="256" rx="152" ry="96" transform="rotate(-32 256 256)"
+fill="{BLUE}" fill-opacity="0.16" stroke="{STEEL}" stroke-width="7" stroke-dasharray="20 16"/>
+<ellipse cx="256" cy="256" rx="118" ry="48" transform="rotate(-32 256 256)"
+fill="{TEAL}" fill-opacity="0.18" stroke="url(#{prefix}-latent)" stroke-width="18"/>
 <g stroke="{STEEL}" stroke-width="7" stroke-linecap="round" fill="none">{bars}</g>
 <g fill="#ffffff" stroke="{NAVY}" stroke-width="4">{dots}</g>
 </g>"""
 
 
 def logo() -> str:
-    return f'<svg {XMLNS} viewBox="0 0 512 512" role="img" aria-label="noisecov">{mark("m")}</svg>\n'
+    attributes = 'viewBox="0 0 512 512" role="img" aria-label="noisecov"'
+    return f"<svg {XMLNS} {attributes}>{mark('m')}</svg>\n"
 
 
 def favicon() -> str:

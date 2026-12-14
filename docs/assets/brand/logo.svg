@@ -5,12 +5,16 @@
 <clipPath id="m-tile"><rect width="512" height="512" rx="104"/></clipPath>
 </defs>
 <g clip-path="url(#m-tile)"><rect width="512" height="512" fill="#1f2a44"/>
-<path d="M64 0V512M0 64H512M256 0V512M0 256H512M448 0V512M0 448H512M0 0L512 512M512 0L0 512" stroke="#34415f" stroke-width="3" fill="none"/></g>
-<path d="M455.0 256.0 L487.4 273.0 L480.1 316.0 L443.9 321.4 L428.3 355.5 L447.9 386.4 L420.0 420.0 L386.0 406.6 L355.5 428.3 L357.0 464.9 L316.0 480.1 L293.3 451.5 L256.0 455.0 L239.0 487.4 L196.0 480.1 L190.6 443.9 L156.5 428.3 L125.6 447.9 L92.0 420.0 L105.4 386.0 L83.7 355.5 L47.1 357.0 L31.9 316.0 L60.5 293.3 L57.0 256.0 L24.6 239.0 L31.9 196.0 L68.1 190.6 L83.7 156.5 L64.1 125.6 L92.0 92.0 L126.0 105.4 L156.5 83.7 L155.0 47.1 L196.0 31.9 L218.7 60.5 L256.0 57.0 L273.0 24.6 L316.0 31.9 L321.4 68.1 L355.5 83.7 L386.4 64.1 L420.0 92.0 L406.6 126.0 L428.3 156.5 L464.9 155.0 L480.1 196.0 L451.5 218.7 ZM84 256a172 172 0 1 0 344 0a172 172 0 1 0 -344 0Z" fill="#c4692f" fill-rule="evenodd" stroke="#8f4a22" stroke-width="6" stroke-linejoin="round"/>
+<path d="M64 0V512M0 64H512M256 0V512M0 256H512M448 0V512M0 448H512M0 0L512 512M512 0L0 512"
+stroke="#34415f" stroke-width="3" fill="none"/></g>
+<path d="M455.0 256.0 L487.4 273.0 L480.1 316.0 L443.9 321.4 L428.3 355.5 L447.9 386.4 L420.0 420.0 L386.0 406.6 L355.5 428.3 L357.0 464.9 L316.0 480.1 L293.3 451.5 L256.0 455.0 L239.0 487.4 L196.0 480.1 L190.6 443.9 L156.5 428.3 L125.6 447.9 L92.0 420.0 L105.4 386.0 L83.7 355.5 L47.1 357.0 L31.9 316.0 L60.5 293.3 L57.0 256.0 L24.6 239.0 L31.9 196.0 L68.1 190.6 L83.7 156.5 L64.1 125.6 L92.0 92.0 L126.0 105.4 L156.5 83.7 L155.0 47.1 L196.0 31.9 L218.7 60.5 L256.0 57.0 L273.0 24.6 L316.0 31.9 L321.4 68.1 L355.5 83.7 L386.4 64.1 L420.0 92.0 L406.6 126.0 L428.3 156.5 L464.9 155.0 L480.1 196.0 L451.5 218.7 ZM84 256a172 172 0 1 0 344 0a172 172 0 1 0 -344 0Z" fill="#c4692f" fill-rule="evenodd"
+stroke="#8f4a22" stroke-width="6" stroke-linejoin="round"/>
 <circle cx="256" cy="256" r="172" fill="#1f2a44"/>
 <g clip-path="url(#m-in)">
-<ellipse cx="256" cy="256" rx="152" ry="96" transform="rotate(-32 256 256)" fill="#3a8fd6" fill-opacity="0.16" stroke="#8fa3c7" stroke-width="7" stroke-dasharray="20 16"/>
-<ellipse cx="256" cy="256" rx="118" ry="48" transform="rotate(-32 256 256)" fill="#2ec4b6" fill-opacity="0.18" stroke="url(#m-latent)" stroke-width="18"/>
+<ellipse cx="256" cy="256" rx="152" ry="96" transform="rotate(-32 256 256)"
+fill="#3a8fd6" fill-opacity="0.16" stroke="#8fa3c7" stroke-width="7" stroke-dasharray="20 16"/>
+<ellipse cx="256" cy="256" rx="118" ry="48" transform="rotate(-32 256 256)"
+fill="#2ec4b6" fill-opacity="0.18" stroke="url(#m-latent)" stroke-width="18"/>
 <g stroke="#8fa3c7" stroke-width="7" stroke-linecap="round" fill="none"><path d="M124 318H176M150 304V332"/><path d="M182 296H210M196 272V320"/><path d="M212 262H252M232 250V274"/><path d="M262 270H286M274 242V298"/><path d="M270 222H330M300 206V238"/><path d="M342 200H370M356 180V220"/></g>
 <g fill="#ffffff" stroke="#1f2a44" stroke-width="4"><circle cx="150" cy="318" r="11"/><circle cx="196" cy="296" r="11"/><circle cx="232" cy="262" r="11"/><circle cx="274" cy="270" r="11"/><circle cx="300" cy="222" r="11"/><circle cx="356" cy="200" r="11"/></g>
 </g></svg>
